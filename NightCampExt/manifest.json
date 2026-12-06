@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "Night Camp Helper (Personal)",
+  "version": "1.0.6",
+  "description": "ส่วนขยายช่วยฟาร์ม ขุดแร่ และเควสเนื้อเรื่องสำหรับ Night Camp",
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ],
+      "exclude_matches": [
+        "https://play.nightcamp.app/wiki/*"
+      ],
+      "js": [
+        "mining-catalog.js",
+        "mining-vision.js",
+        "mining-spots.js",
+        "mining.js",
+        "farm.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ],
+      "exclude_matches": [
+        "https://play.nightcamp.app/wiki/*"
+      ],
+      "js": [
+        "farm-spot-page.js",
+        "farm-loot-page.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "nightcamp-logo.png",
+        "farm-stopped-th.wav"
+      ],
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ]
+    }
+  ],
+  "host_permissions": [
+    "https://raw.githubusercontent.com/*",
+    "https://github.com/*"
+  ]
+}
