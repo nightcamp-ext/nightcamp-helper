@@ -22,7 +22,8 @@ function mountNightCampHelper() {
   const farmLootLimit = 100;
   const wikiLootIcons = {
     rune: 'https://play.nightcamp.app/wiki/assets/s2/cg_rune.webp',
-    card: 'https://play.nightcamp.app/wiki/assets/p/i_slime.webp'
+    card: 'https://play.nightcamp.app/wiki/assets/p/i_slime.webp',
+    box: 'https://play.nightcamp.app/wiki/assets/p/i_slime.webp'
   };
   const mapCatalogVersion = 5;
   const mapSortModes = {
@@ -97,21 +98,17 @@ function mountNightCampHelper() {
     // The helper still works when browser storage is unavailable.
   }
   try {
-    const history = JSON.parse(localStorage.getItem(farmHistoryKey));
-    if (Array.isArray(history)) {
-      farmHistory = history.filter(entry => Number.isSafeInteger(entry?.at) &&
-        entry.at >= 0 && entry.at <= 8640000000000000 && typeof entry.message === 'string')
-        .slice(0, farmHistoryLimit);
-    }
+    localStorage.removeItem(farmHistoryKey);
   } catch {
-    // Keep an in-memory history if storage is unavailable.
+    // Ignore storage removal errors.
   }
+  farmHistory = [];
   try {
-    const saved = JSON.parse(localStorage.getItem(farmLootKey));
-    if (Array.isArray(saved)) farmLoot = saved.slice(0, farmLootLimit).map(normalizeFarmLoot).filter(Boolean);
+    localStorage.removeItem(farmLootKey);
   } catch {
-    // Loot history is still available in the current tab.
+    // Ignore storage removal errors.
   }
+  farmLoot = [];
   let restockEnabled = preferences.restockEnabled === true;
   let restockMethod = preferences.restockMethod === 'buy' ? 'buy' : 'brew';
   const savedMinimumPotionsBeforeSale = preferences.minimumPotionsBeforeSale;
@@ -151,9 +148,9 @@ function mountNightCampHelper() {
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; max-width: 72px; max-height: 58px; width: auto; height: auto; object-fit: contain; pointer-events: none }
-      .settings { width: 208px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
-        overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
-        padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px }
+      .settings { width: 214px; max-width: calc(100vw - 34px); max-height: min(460px, calc(100vh - 110px));
+        overflow-y: auto; overscroll-behavior: contain; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
+        padding: 6px 8px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12px }
       .settings [hidden], dialog [hidden] { display: none }
       header { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; color: #ffda82; font-weight: 700 }
       .header-title { min-width: 0 }
@@ -359,9 +356,9 @@ function mountNightCampHelper() {
       </section>
       <button type="button" data-start>เริ่ม</button>
       <p role="status">พร้อม</p>
-      </div>
       <div class="utility-row">
         <button type="button" data-history-open>ประวัติ</button>
+      </div>
       </div>
       </div>
     </details>
@@ -373,14 +370,14 @@ function mountNightCampHelper() {
       <h2 id="farm-history-title">ประวัติฟาร์มมอนสเตอร์</h2>
       <div class="history-views" role="group" aria-label="เลือกประวัติที่ต้องการดู">
         <button type="button" data-history-activity aria-pressed="true">สถานะฟาร์ม</button>
-        <button type="button" data-history-loot aria-pressed="false">รูนและการ์ด</button>
+        <button type="button" data-history-loot aria-pressed="false">รูน การ์ด และกล่อง</button>
       </div>
       <section data-history-activity-view>
         <p data-history-empty>ยังไม่มีประวัติการฟาร์ม</p>
         <ul class="farm-history" data-history-list hidden></ul>
       </section>
       <section data-history-loot-view hidden>
-        <p data-loot-empty>ยังไม่ได้รับรูนหรือการ์ดระหว่างฟาร์ม</p>
+        <p data-loot-empty>ยังไม่ได้รับรูน การ์ด หรือ Random box ระหว่างฟาร์ม</p>
         <ul class="farm-history farm-loot" data-loot-list hidden></ul>
       </section>
       <label><input type="checkbox" data-stop-voice> เปิดเสียงเตือนเมื่อบอทหยุดเอง</label>
@@ -891,9 +888,26 @@ function mountNightCampHelper() {
     const grade = b >= 200 && r < 150 ? 'Good' : b >= 200 && r >= 150 ? 'Special' : 'Perfect';
     return { grade, colour };
   }
+  const historyOpenButton = root.querySelector('[data-history-open]');
+  historyOpenButton?.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!nightCampLicense.allowed()) return;
+    showFarmHistory(!historyLootView?.hidden);
+    if (!historyDialog.open) {
+      try {
+        historyDialog.showModal();
+      } catch {
+        historyDialog.setAttribute('open', '');
+      }
+    }
+  });
   historyActivityButton.addEventListener('click', () => showFarmHistory(false));
   historyLootButton.addEventListener('click', () => showFarmHistory(true));
-  root.querySelector('[data-history-close]').addEventListener('click', () => historyDialog.close());
+  root.querySelector('[data-history-close]').addEventListener('click', () => {
+    if (historyDialog.open) historyDialog.close();
+    historyDialog.removeAttribute('open');
+  });
   for (const type of ['keydown', 'keyup']) {
     historyDialog.addEventListener(type, event => event.stopPropagation());
   }
@@ -1329,7 +1343,7 @@ function mountNightCampHelper() {
   }
 
   function normalizeFarmLoot(entry) {
-    if (typeof entry?.id !== 'string' || !/^bl_(?:rune|card)_[a-z0-9_]{1,95}$/i.test(entry.id) ||
+    if (typeof entry?.id !== 'string' || !/^(?:bl_(?:rune|card)_[a-z0-9_]{1,95}|random_box[a-z0-9_]{0,95})$/i.test(entry.id) ||
         typeof entry.name !== 'string' || !entry.name.trim() || typeof entry.map !== 'string' ||
         !Number.isSafeInteger(entry.quantity) || entry.quantity < 1 || !Number.isSafeInteger(entry.at) ||
         entry.at < 0 || entry.at > 8640000000000000) return null;
@@ -1343,7 +1357,7 @@ function mountNightCampHelper() {
     lootList.replaceChildren(...farmLoot.map(({ id, name, quantity, map, at, icon }) => {
       const item = document.createElement('li');
       const image = document.createElement('img');
-      const fallback = wikiLootIcons[id.startsWith('bl_rune_') ? 'rune' : 'card'];
+      const fallback = wikiLootIcons[id.startsWith('bl_rune_') ? 'rune' : id.startsWith('random_box') ? 'box' : 'card'];
       image.alt = '';
       image.loading = 'lazy';
       image.referrerPolicy = 'no-referrer';
