@@ -3927,7 +3927,7 @@ function mountNightCampHelper() {
   }
 
   // --- Auto Update Popup (GitHub version.json check) ---
-  const remoteVersionUrl = 'https://raw.githubusercontent.com/nightcamp-ext/nightcamp-helper/main/version.json';
+  const remoteVersionUrl = 'https://raw.githubusercontent.com/nightcamp-ext/nightcamp-helper/main/extension/version.json';
   const skippedUpdateKey = 'nightcamp-farm-helper-skipped-version';
 
   function compareSemver(a, b) {
@@ -3968,7 +3968,7 @@ function mountNightCampHelper() {
     });
 
     dlg.querySelector('[data-do-update]')?.addEventListener('click', () => {
-      if (info.download_url && !info.download_url.includes('nightcamp-ext')) {
+      if (typeof info.download_url === 'string' && /^https:\/\//i.test(info.download_url)) {
         const a = document.createElement('a');
         a.href = info.download_url;
         a.download = `NightCampExt-Standalone-v${info.version}.zip`;
