@@ -20,6 +20,10 @@
 <body>
   <div class="card">
     <h2>NightCampExt v1.0.9 Short Key</h2>
+
+    <label>HMAC Secret (กรอกตอนใช้งาน ไม่บันทึกลงไฟล์)</label>
+    <input type="password" id="secretInput" placeholder="วางค่า HMAC_SECRET ใหม่ที่นี่" autocomplete="off" />
+
     <label>ประเภทคีย์</label>
     <select id="kind" onchange="toggleDays()">
       <option value="d">กำหนดจำนวนวัน (Days)</option>
@@ -40,7 +44,6 @@
   </div>
 
   <script>
-    const SECRET = "f22ca0f926da022cfa3199782251b153";
     const EPOCH_2026_MS = 1767225600 * 1000;
     const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -59,6 +62,12 @@
     }
 
     async function createKey() {
+      const secret = document.getElementById('secretInput').value.trim();
+      if (!secret) {
+        alert('กรุณากรอก HMAC Secret ก่อนสร้างคีย์');
+        return;
+      }
+
       const kind = document.getElementById('kind').value;
       const days = parseInt(document.getElementById('days').value || '0', 10);
 
@@ -83,7 +92,7 @@
 
       const enc = new TextEncoder();
       const hmacKey = await crypto.subtle.importKey(
-        'raw', enc.encode(SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+        'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
       );
       const macBuf = await crypto.subtle.sign('HMAC', hmacKey, enc.encode(body));
       const macInt = new DataView(macBuf).getUint32(0, false) >>> 2;

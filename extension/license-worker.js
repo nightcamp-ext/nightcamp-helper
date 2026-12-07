@@ -66,6 +66,20 @@ async function callLicenseServer(endpoint, payload) {
   }
 }
 
+function buildSnapshot(remote, fallbackKey) {
+  const now = Date.now();
+  return {
+    active: true,
+    key: remote.key || fallbackKey,
+    kind: remote.kind,
+    expires: remote.expires,
+    deadline: remote.deadline,
+    deadlineCode: 'expired',
+    checkedAt: now,
+    updatedAt: now
+  };
+}
+
 async function status() {
   if (!config || typeof config.apiUrl !== 'string' || !config.apiUrl) {
     return { active: false, code: 'service_unconfigured' };
@@ -77,15 +91,7 @@ async function status() {
   const remote = await callLicenseServer('/status', { key: savedKey, device: dev });
 
   if (remote.active === true) {
-    const snapshot = {
-      active: true,
-      key: remote.key || savedKey,
-      kind: remote.kind,
-      expires: remote.expires,
-      deadline: remote.deadline,
-      deadlineCode: 'expired',
-      checkedAt: Date.now()
-    };
+    const snapshot = buildSnapshot(remote, savedKey);
     await chrome.storage.local.set({ [cacheStore]: snapshot });
     return snapshot;
   }
@@ -126,19 +132,16 @@ async function activate(rawKey) {
     if (currentKey && currentKey !== formatted) {
       await markKeyUsed(currentKey);
     }
+    const updatedAt = Date.now();
     const snapshot = {
-      active: true,
-      key: remote.key || formatted,
-      kind: remote.kind,
-      expires: remote.expires,
-      deadline: remote.deadline,
-      deadlineCode: 'expired',
-      checkedAt: Date.now()
+      ...buildSnapshot(remote, formatted),
+      checkedAt: updatedAt,
+      updatedAt
     };
     await chrome.storage.local.set({
       [keyStore]: formatted,
       [cacheStore]: snapshot,
-      'nightcamp-license-updated-at': Date.now()
+      'nightcamp-license-updated-at': updatedAt
     });
     void notifyGameTabs(snapshot);
     return snapshot;
@@ -157,13 +160,13 @@ async function handle(message) {
   return { active: false, code: 'invalid_key' };
 }
 
-
 async function notifyGameTabs(snapshot) {
   try {
     const tabs = await chrome.tabs.query({ url: 'https://play.nightcamp.app/*' });
+    const payload = { type: 'nightcamp:license-updated', snapshot, updatedAt: snapshot.updatedAt || Date.now() };
     for (const tab of tabs) {
       if (typeof tab.id === 'number') {
-        void chrome.tabs.sendMessage(tab.id, { type: 'nightcamp:license-updated', snapshot }).catch(() => {});
+        void chrome.tabs.sendMessage(tab.id, payload).catch(() => {});
       }
     }
   } catch {}

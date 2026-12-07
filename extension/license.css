@@ -12,3 +12,10 @@ button { margin-top: 6px; cursor: pointer; background: #253e5e; color: #fff; }
 button[type=submit] { background: #ffd377; color: #152337; font-weight: 700; }
 button:disabled { opacity: .55; cursor: wait; }
 [hidden] { display: none !important; }
+```[cite: 19, 20]
+
+### การนำไปวางในโฟลเดอร์ `extension`
+* เปิด Notepad หรือโปรแกรมแก้โค้ด แล้ววางโค้ดด้านบนลงไป[cite: 19, 20]
+* บันทึกเป็นไฟล์ชื่อ **`license.css`** (เลือก Save as type เป็น **All Files** เพื่อไม่ให้ติดนามสกุล `.txt`) ไว้ที่ `C:\NightCampExt-Repo\extension\license.css`[cite: 6, 19, 20]
+
+สร้างไฟล์นี้เสร็จแล้ว พร้อมกด **Rescan** -> **Stage Changed** -> **Commit** -> **Push** ใน **Git Gui** หรืออยากให้ช่วยตรวจไฟล์ไหนต่อไหมครับ?[cite: 7, 10, 11]
