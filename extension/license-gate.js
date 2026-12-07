@@ -1,0 +1,113 @@
+/* Copyright (c) 2026 Androidmodthai. All rights reserved. */
+/* SPDX-License-Identifier: LicenseRef-Androidmodthai-Proprietary */
+/* Written authorization from the rights holder is required to modify, bypass licensing, or redistribute this software. See LICENSE.txt. */
+globalThis.nightCampLicense = (() => {
+  let unlocked = false;
+  let deadline = 0;
+  let deadlineCode;
+  let kind;
+  let deadlineTimer;
+  let pollTimer;
+  let updateControls;
+  const now = () => performance.timeOrigin + performance.now();
+
+  function applyState(active, code, nextDeadline, nextKind, nextDeadlineCode, forceNotify = false) {
+    const prevDeadline = deadline;
+    const prevKind = kind;
+    deadline = Number.isFinite(nextDeadline) ? nextDeadline : 0;
+    deadlineCode = nextDeadlineCode;
+    kind = nextKind;
+
+    const changed =
+      active !== unlocked ||
+      deadline !== prevDeadline ||
+      kind !== prevKind ||
+      forceNotify;
+
+    unlocked = active;
+    if (typeof updateControls === 'function' && changed) {
+      updateControls(active, code);
+    }
+  }
+
+  function setUnlocked(active, code) {
+    if (active === unlocked) return;
+    unlocked = active;
+    if (typeof updateControls === 'function') {
+      updateControls(active, code);
+    }
+  }
+
+  function allowed() {
+    if (unlocked && now() >= deadline) setUnlocked(false, deadlineCode);
+    return unlocked;
+  }
+
+  function checkDeadline() {
+    clearTimeout(deadlineTimer);
+    if (allowed()) {
+      deadlineTimer = setTimeout(checkDeadline, Math.max(0, Math.ceil(deadline - now())));
+    }
+  }
+
+  function ingestResult(result, forceNotify = false) {
+    if (!result || typeof result !== 'object') return;
+    clearTimeout(deadlineTimer);
+    const nextDeadline = Number.isFinite(result.deadline)
+      ? result.deadline
+      : (Number.isFinite(result.expires) ? result.expires * 1000 : 0);
+    const nextDeadlineCode = result.deadlineCode;
+    const nextKind = result.kind;
+    const active = result.active === true && nextDeadline > now();
+    applyState(
+      active,
+      result.code || nextDeadlineCode || 'network_error',
+      nextDeadline,
+      nextKind,
+      nextDeadlineCode,
+      forceNotify
+    );
+    if (active) checkDeadline();
+  }
+
+  return {
+    allowed,
+    expiry() { return { active: unlocked, deadline, permanent: kind === 'permanent' }; },
+    watch(callback) {
+      updateControls = callback;
+      async function poll() {
+        clearTimeout(pollTimer);
+        const result = await chrome.runtime.sendMessage({ type: 'nightcamp:status' }).catch(() => null);
+        if (result) {
+          ingestResult(result, false);
+        }
+        pollTimer = setTimeout(poll, unlocked ? 12_000 : 3000);
+      }
+
+      try {
+        chrome.runtime.onMessage.addListener((message) => {
+          if (message?.type === 'nightcamp:license-updated' && message.snapshot) {
+            ingestResult(message.snapshot, true);
+            void poll();
+          }
+        });
+      } catch {}
+
+      try {
+        chrome.storage?.onChanged?.addListener((changes, area) => {
+          if (area !== 'local') return;
+          const cachedChange = changes['nightcamp-license-cache-v1'];
+          const updatedAtChange = changes['nightcamp-license-updated-at'];
+          if (cachedChange?.newValue) {
+            ingestResult(cachedChange.newValue, true);
+          } else if (updatedAtChange?.newValue) {
+            void poll();
+          }
+        });
+      } catch {}
+
+      document.addEventListener('visibilitychange', allowed);
+      void poll();
+    }
+  };
+})();

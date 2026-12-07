@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "Night Camp Helper (Personal)",
+  "version": "1.0.9",
+  "description": "ส่วนขยายช่วยฟาร์ม ขุดแร่ เควสเนื้อเรื่อง และระบบ License Key ล็อก 1 เครื่องต่อ 1 คีย์",
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ],
+      "exclude_matches": [
+        "https://play.nightcamp.app/wiki/*"
+      ],
+      "js": [
+        "license-config.js",
+        "license-gate.js",
+        "mining-catalog.js",
+        "mining-vision.js",
+        "mining-spots.js",
+        "mining.js",
+        "farm.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ],
+      "exclude_matches": [
+        "https://play.nightcamp.app/wiki/*"
+      ],
+      "js": [
+        "farm-spot-page.js",
+        "farm-loot-page.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "nightcamp-logo.png",
+        "farm-stopped-th.wav",
+        "license.html"
+      ],
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ]
+    }
+  ],
+  "host_permissions": [
+    "https://raw.githubusercontent.com/*",
+    "https://github.com/*"
+  ],
+  "background": {
+    "service_worker": "license-worker.js"
+  },
+  "action": {
+    "default_title": "Night Camp Helper",
+    "default_popup": "license.html"
+  }
+}

@@ -1,0 +1,14 @@
+# Archives and build/patch bundles
+*.zip
+nightcamp_patch_*/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+
+# Local secrets or private generator if stored locally
+secrets.json
+.env
+.env.*
