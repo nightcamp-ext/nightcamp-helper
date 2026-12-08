@@ -20,10 +20,113 @@ function mountNightCampHelper() {
   const farmHistoryLimit = 20;
   const farmLootKey = 'nightcamp-farm-helper-loot-v1' + profileSuffix;
   const farmLootLimit = 100;
+  let sessionStats = {
+    active: false,
+    hasRun: false,
+    startedAt: 0,
+    accumulatedMs: 0,
+    coinsEarned: 0,
+    cardsCount: 0,
+    boxesCount: 0,
+    campSalesCount: 0,
+    downCount: 0
+  };
+
+  function resetSessionStats() {
+    sessionStats = {
+      active: true,
+      hasRun: true,
+      startedAt: Date.now(),
+      accumulatedMs: 0,
+      coinsEarned: 0,
+      cardsCount: 0,
+      boxesCount: 0,
+      campSalesCount: 0,
+      downCount: 0
+    };
+    renderSessionSummary();
+  }
+
+  function pauseSessionTimer() {
+    if (!sessionStats.active) return;
+    if (sessionStats.startedAt > 0) {
+      sessionStats.accumulatedMs += Math.max(0, Date.now() - sessionStats.startedAt);
+      sessionStats.startedAt = 0;
+    }
+    sessionStats.active = false;
+    renderSessionSummary();
+  }
+
+  function currentSessionDurationMs() {
+    const runningMs = sessionStats.active && sessionStats.startedAt > 0
+      ? Math.max(0, Date.now() - sessionStats.startedAt)
+      : 0;
+    return sessionStats.accumulatedMs + runningMs;
+  }
+
+  function formatSessionDuration(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const hours = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+    const minutes = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+    const seconds = String(totalSec % 60).padStart(2, '0');
+    return `${hours}:${minutes}:${seconds}`;
+  }
+
+  function addSessionCoins(amount) {
+    if (!sessionStats.hasRun || !Number.isSafeInteger(amount) || amount <= 0) return;
+    sessionStats.coinsEarned += amount;
+    renderSessionSummary();
+  }
+
+  function addSessionCampSale(count = 1) {
+    if (!sessionStats.hasRun || !Number.isSafeInteger(count) || count <= 0) return;
+    sessionStats.campSalesCount += count;
+    renderSessionSummary();
+  }
+
+  function addSessionDownCount(count = 1) {
+    if (!sessionStats.hasRun || !Number.isSafeInteger(count) || count <= 0) return;
+    sessionStats.downCount += count;
+    renderSessionSummary();
+  }
+
+  function addSessionLoot(entry) {
+    if (!sessionStats.hasRun || !entry) return;
+    const qty = Number.isSafeInteger(entry.quantity) && entry.quantity > 0 ? entry.quantity : 1;
+    if (/^random_box/i.test(entry.id || '')) {
+      sessionStats.boxesCount += qty;
+    } else if (/^bl_card_/i.test(entry.id || '')) {
+      sessionStats.cardsCount += qty;
+    }
+    renderSessionSummary();
+  }
+
+  function renderSessionSummary() {
+    const box = root.querySelector('[data-session-summary]');
+    if (!box) return;
+    if (!sessionStats.hasRun) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const coinsEl = box.querySelector('[data-stat-coins]');
+    const cardsEl = box.querySelector('[data-stat-cards]');
+    const boxesEl = box.querySelector('[data-stat-boxes]');
+    const timeEl = box.querySelector('[data-stat-time]');
+    const campEl = box.querySelector('[data-stat-camp]');
+    const downEl = box.querySelector('[data-stat-down]');
+    if (coinsEl) coinsEl.textContent = sessionStats.coinsEarned.toLocaleString('en-US') + ' เหรียญ';
+    if (cardsEl) cardsEl.textContent = sessionStats.cardsCount.toLocaleString('en-US') + ' ใบ';
+    if (boxesEl) boxesEl.textContent = sessionStats.boxesCount.toLocaleString('en-US') + ' กล่อง';
+    if (timeEl) timeEl.textContent = formatSessionDuration(currentSessionDurationMs());
+    if (campEl) campEl.textContent = sessionStats.campSalesCount.toLocaleString('en-US') + ' ครั้ง';
+    if (downEl) downEl.textContent = sessionStats.downCount.toLocaleString('en-US') + ' ครั้ง';
+  }
+  // ใช้ไอคอนที่ส่งมาจากตัวเกมโดยตรงก่อน และมี fallback แยกตามประเภทไอเทมหากไม่มีรูปแนบมา
   const wikiLootIcons = {
     rune: 'https://play.nightcamp.app/wiki/assets/s2/cg_rune.webp',
-    card: 'https://play.nightcamp.app/wiki/assets/p/i_slime.webp',
-    box: 'https://play.nightcamp.app/wiki/assets/p/i_slime.webp'
+    card: 'https://play.nightcamp.app/wiki/assets/s2/cg_card.webp',
+    box: 'https://play.nightcamp.app/wiki/assets/s2/cg_box.webp'
   };
   const mapCatalogVersion = 5;
   const mapSortModes = {
@@ -135,7 +238,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = chrome.runtime.getManifest().version;
+  const version = '1.0.11';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -152,10 +255,15 @@ function mountNightCampHelper() {
         overflow-y: auto; overscroll-behavior: contain; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         padding: 6px 8px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12px }
       .settings [hidden], dialog [hidden] { display: none }
-      header { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; color: #ffda82; font-weight: 700 }
-      .header-title { min-width: 0 }
-      .header-side { display: flex; flex-direction: column; align-items: flex-end; flex: none }
-      .hotkey-hint { color: #bed0e8; font-size: 10px; font-weight: 400; margin-top: 2px; white-space: nowrap }
+      header { display: flex; flex-direction: column; gap: 2px; color: #ffda82; font-weight: 700 }
+      .header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px }
+      .header-title { flex: 1; min-width: 74px; line-height: 1.25; word-break: keep-all }
+      .header-right { display: flex; align-items: center; gap: 4px; flex: none }
+      .header-sub { display: flex; justify-content: flex-end }
+      .hotkey-hint { color: #bed0e8; font-size: 10px; font-weight: 400; white-space: nowrap }
+      button.header-history-btn { width: auto; margin: 0; padding: 2px 7px; font-size: 10.5px; line-height: 1.25;
+        border-radius: 5px; background: #283f60; color: #f4f6fc; border: 1px solid #61749a; font-weight: 700 }
+      button.header-history-btn:hover { background: #365173 }
       .license-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px;
         margin: 4px 0 2px; padding: 3px 6px; border-radius: 6px; border: 1px solid #2f456a;
         background: #0f1d33; font-size: 10.5px }
@@ -245,6 +353,25 @@ function mountNightCampHelper() {
       .history-views button[aria-pressed="false"] { background: #283f60; color: #f4f6fc }
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
+      .session-summary { margin: 8px 0; padding: 10px 11px; border: 1px solid #355078;
+        border-radius: 10px; background: #101d32 }
+      .session-summary-title { display: flex; align-items: center; gap: 6px; font-size: 13px;
+        font-weight: 700; color: #ffda82; margin-bottom: 8px }
+      .session-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-size: 12px }
+      .session-stat { display: flex; flex-direction: column; justify-content: center; min-height: 62px;
+        padding: 8px 10px; border-radius: 8px; background: #1b2c47; border: 1px solid #2e4970 }
+      .session-stat-head { display: flex; align-items: center; gap: 6px; color: #e2ecf9; font-size: 11.5px; line-height: 1.25 }
+      .session-stat-emoji { flex: none; font-size: 14px; line-height: 1 }
+      .session-stat-value { margin-top: 6px; color: #38d996; font-size: 15px; font-weight: 800; line-height: 1.2 }
+      .session-stat-value.gold { color: #ffd466 }
+      .session-stat-multi { justify-content: space-between; gap: 5px; padding: 8px 10px }
+      .session-mini-row { display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        font-size: 11px; line-height: 1.3; color: #e2ecf9 }
+      .session-mini-label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: #d6e4f7 }
+      .session-mini-label span:first-child { flex: none; font-size: 12px }
+      .session-mini-val { flex: none; font-weight: 700; color: #38d996; white-space: nowrap }
+      .session-mini-val.gold { color: #ffd466 }
+      .session-mini-val.warn { color: #ff7b7b }
     </style>
     <details>
       <summary aria-label="Night Camp Helper v${version}" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
@@ -252,7 +379,7 @@ function mountNightCampHelper() {
         <span style="display:none;align-items:center;justify-content:center;gap:4px;color:#ffda82;font-weight:800;font-size:13px;letter-spacing:.3px">🔥 NC</span>
       </summary>
       <div class="settings">
-      <header><div class="header-title"><span>Night Camp Helper</span> <small>v${version}</small></div><div class="header-side"><span class="bot-badge" data-bot-badge title="กดปุ่ม F2 เพื่อเริ่มหรือหยุดบอท">F2 · พร้อมเริ่ม</span><span class="hotkey-hint">กด F2 เพื่อเริ่ม / หยุดบอท</span></div></header>
+      <header><div class="header-top"><div class="header-title"><span>Night Camp Helper</span> <small>v${version}</small></div><div class="header-right"><span class="bot-badge" data-bot-badge title="กดปุ่ม F2 เพื่อเริ่มหรือหยุดบอท">F2 · พร้อมเริ่ม</span><button type="button" class="header-history-btn" data-history-open>ประวัติ</button></div></div><div class="header-sub"><span class="hotkey-hint">กด F2 เพื่อเริ่ม / หยุดบอท</span></div></header>
       <div class="license-bar"><span class="license-status missing" data-license-info>ยังไม่ได้ใส่ Key</span><button type="button" class="license-pill-btn" data-license-open>เปิดใช้คีย์</button></div>
       <div data-license-controls inert>
       <div class="mode-row">
@@ -298,7 +425,7 @@ function mountNightCampHelper() {
          <small data-farm-spot-label hidden></small>
         <div class="group">
           <div class="group-title">การขาย</div>
-          <label><input type="checkbox" data-sell> ขายวัสดุทั้งหมดเมื่อถึง 90%</label>
+          <label><input type="checkbox" data-sell> ขายวัสดุทั้งหมดเมื่อถึง <select data-sell-threshold><option value="50">50</option><option value="70">70</option><option value="90">90</option></select>%</label>
           <label title="ทุกครั้งที่กลับถึงแคมป์ (เติมยา ซ่อม หรือฟื้นหลังตาย) จะแวะขายของที่ร้านลุงโกโก้ ถ้าไม่มีของขายจะข้ามไป"><input type="checkbox" data-sell-every-camp> ขายของทุกครั้งที่กลับแคมป์</label>
           <div class="sellgear" title="ขายอุปกรณ์ตามระดับที่ติ๊ก ที่ร้านลุงโกโก้ตอนขายของ · เกมกันของที่ใส่อยู่และที่ล็อกไว้ให้อยู่แล้ว · ไม่ติ๊ก = ไม่ขายอุปกรณ์">
             <span>ขายอุปกรณ์ระดับ:</span>
@@ -356,9 +483,6 @@ function mountNightCampHelper() {
       </section>
       <button type="button" data-start>เริ่ม</button>
       <p role="status">พร้อม</p>
-      <div class="utility-row">
-        <button type="button" data-history-open>ประวัติ</button>
-      </div>
       </div>
       </div>
     </details>
@@ -369,16 +493,48 @@ function mountNightCampHelper() {
     <dialog aria-labelledby="farm-history-title" data-history-dialog>
       <h2 id="farm-history-title">ประวัติฟาร์มมอนสเตอร์</h2>
       <div class="history-views" role="group" aria-label="เลือกประวัติที่ต้องการดู">
-        <button type="button" data-history-activity aria-pressed="true">สถานะฟาร์ม</button>
-        <button type="button" data-history-loot aria-pressed="false">รูน การ์ด และกล่อง</button>
+        <button type="button" data-history-loot aria-pressed="true">รูน การ์ด และกล่อง</button>
+        <button type="button" data-history-activity aria-pressed="false">สถานะฟาร์ม</button>
       </div>
-      <section data-history-activity-view>
-        <p data-history-empty>ยังไม่มีประวัติการฟาร์ม</p>
-        <ul class="farm-history" data-history-list hidden></ul>
-      </section>
-      <section data-history-loot-view hidden>
+      <section data-history-loot-view>
+        <div class="session-summary" data-session-summary hidden>
+          <div class="session-summary-title"><span>📈</span><span>สรุปรอบที่เปิดบอทล่าสุด</span></div>
+          <div class="session-summary-grid">
+            <div class="session-stat">
+              <div class="session-stat-head"><span class="session-stat-emoji">🪙</span><span>เงินที่ได้จากการขาย</span></div>
+              <b class="session-stat-value gold" data-stat-coins>0 เหรียญ</b>
+            </div>
+            <div class="session-stat">
+              <div class="session-stat-head"><span class="session-stat-emoji">🃏</span><span>การ์ด</span></div>
+              <b class="session-stat-value" data-stat-cards>0 ใบ</b>
+            </div>
+            <div class="session-stat">
+              <div class="session-stat-head"><span class="session-stat-emoji">🎁</span><span>กล่อง (Random Box)</span></div>
+              <b class="session-stat-value gold" data-stat-boxes>0 กล่อง</b>
+            </div>
+            <div class="session-stat session-stat-multi">
+              <div class="session-mini-row">
+                <span class="session-mini-label"><span>⏱️</span><span>เวลาที่ฟาร์ม</span></span>
+                <b class="session-mini-val" data-stat-time>00:00:00</b>
+              </div>
+              <div class="session-mini-row">
+                <span class="session-mini-label"><span>🏕️</span><span>กลับค่าย / ขายของ</span></span>
+                <b class="session-mini-val gold" data-stat-camp>0 ครั้ง</b>
+              </div>
+              <div class="session-mini-row">
+                <span class="session-mini-label"><span>💫</span><span>บอทล้ม (ฟื้นตัว)</span></span>
+                <b class="session-mini-val warn" data-stat-down>0 ครั้ง</b>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
         <p data-loot-empty>ยังไม่ได้รับรูน การ์ด หรือ Random box ระหว่างฟาร์ม</p>
         <ul class="farm-history farm-loot" data-loot-list hidden></ul>
+      </section>
+      <section data-history-activity-view hidden>
+        <p data-history-empty>ยังไม่มีประวัติการฟาร์ม</p>
+        <ul class="farm-history" data-history-list hidden></ul>
       </section>
       <label><input type="checkbox" data-stop-voice> เปิดเสียงเตือนเมื่อบอทหยุดเอง</label>
       <p data-voice-feedback role="status" hidden></p>
@@ -465,6 +621,12 @@ function mountNightCampHelper() {
       : hours > 0 ? `เหลือเวลา ${hours} ชม. ${mins} น.` : `เหลือเวลา ${mins} น.`;
   }
   setInterval(renderLicenseTimer, 30000);
+  setInterval(() => {
+    if (sessionStats.active && historyDialog.open && !historyLootView.hidden) {
+      renderSessionSummary();
+    }
+  }, 1000);
+
   const licenseDialog = root.querySelector('[data-license-dialog]');
   const licenseFrame = root.querySelector('[data-license-dialog] iframe');
   const licenseClose = root.querySelector('[data-license-close]');
@@ -513,6 +675,9 @@ function mountNightCampHelper() {
   const restoreFarmMapsButton = root.querySelector('[data-restore-farm-maps]');
   const farmWarpToggle = root.querySelector('[data-farm-warp]');
   const sellToggle = root.querySelector('[data-sell]');
+  const sellThresholdSelect = root.querySelector('[data-sell-threshold]');
+  const sellThresholdPercent = () => Number(sellThresholdSelect.value) || 90;
+  const sellThresholdRatio = () => sellThresholdPercent() / 100;
   const sellEveryCampToggle = root.querySelector('[data-sell-every-camp]');
   const sellGearInputs = [...root.querySelectorAll('[data-sellgear]')];
   const sellGearGrades = () => new Set(sellGearInputs.filter(input => input.checked).map(input => input.dataset.sellgear));
@@ -570,6 +735,7 @@ function mountNightCampHelper() {
   fillMapPicker(preferences.map);
   farmWarpToggle.checked = preferences.farmWarp === true;
   sellToggle.checked = preferences.sell === true;
+  sellThresholdSelect.value = [50, 70, 90].includes(preferences.sellThreshold) ? String(preferences.sellThreshold) : '90';
   sellEveryCampToggle.checked = preferences.sellEveryCamp === true;
   for (const input of sellGearInputs) {
     input.checked = Array.isArray(preferences.sellGearGrades) && preferences.sellGearGrades.includes(input.dataset.sellgear);
@@ -601,7 +767,7 @@ function mountNightCampHelper() {
         stopVoice: stopVoiceToggle.checked,
         farmSpots: [...farmSpots.values()],
         hiddenFarmMaps: [...hiddenFarmMaps],
-        sell: sellToggle.checked, sellEveryCamp: sellEveryCampToggle.checked,
+        sell: sellToggle.checked, sellThreshold: sellThresholdPercent(), sellEveryCamp: sellEveryCampToggle.checked,
         sellGearGrades: sellGearInputs.filter(input => input.checked).map(input => input.dataset.sellgear),
         keepTopLuck: keepTopLuckToggle.checked, storeGear: storeGearToggle.checked,
         watchdog: watchdogToggle.checked, watchdogMin: Number(watchdogMinSelect.value),
@@ -720,6 +886,7 @@ function mountNightCampHelper() {
   }
   farmWarpToggle.addEventListener('change', saveSettings);
   sellToggle.addEventListener('change', saveSettings);
+  sellThresholdSelect.addEventListener('change', saveSettings);
   sellEveryCampToggle.addEventListener('change', saveSettings);
   for (const input of sellGearInputs) input.addEventListener('change', saveSettings);
   keepTopLuckToggle.addEventListener('change', saveSettings);
@@ -893,7 +1060,7 @@ function mountNightCampHelper() {
     event.preventDefault();
     event.stopPropagation();
     if (!nightCampLicense.allowed()) return;
-    showFarmHistory(!historyLootView?.hidden);
+    showFarmHistory(true);
     if (!historyDialog.open) {
       try {
         historyDialog.showModal();
@@ -1055,8 +1222,16 @@ function mountNightCampHelper() {
       mapMatches(hiddenArea, destination));
   }
   const autoOn = () => {
-    const label = hudAuto()?.querySelector('[data-f="afon"]');
-    return Boolean(label && !label.hidden && label.getClientRects().length);
+    const button = hudAuto();
+    if (!button) return false;
+    const label = button.querySelector('[data-f="afon"]');
+    if (label && !label.hidden && label.getClientRects().length) return true;
+    const cls = button.className || '';
+    const state = (button.getAttribute('aria-pressed') || button.dataset.on || button.dataset.active || '').toLowerCase();
+    if (state === 'true' || state === '1' || state === 'on' || /\b(?:on|active|running|enabled)\b/i.test(cls)) {
+      return true;
+    }
+    return false;
   };
 
   let clearSpotsArmed = false;
@@ -1292,7 +1467,7 @@ function mountNightCampHelper() {
 
   function weight() {
     const match = visible('#sq [data-f="wt"]')?.textContent
-      .replaceAll(',', '').match(/(\d+)\s*\/\s*(\d+)/);
+      .replaceAll(',', '').match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
     return match && Number(match[2]) > 0 ? Number(match[1]) / Number(match[2]) : null;
   }
 
@@ -1322,6 +1497,7 @@ function mountNightCampHelper() {
     historyActivityButton.setAttribute('aria-pressed', String(!showLoot));
     historyLootButton.setAttribute('aria-pressed', String(showLoot));
     if (showLoot) {
+      renderSessionSummary();
       renderFarmLoot();
       lootList.scrollTop = 0;
     } else {
@@ -1331,11 +1507,24 @@ function mountNightCampHelper() {
   }
 
   function farmLootIcon(icon) {
-    if (typeof icon !== 'string' || icon.length > 350) return '';
+    if (typeof icon !== 'string' || !icon.trim() || icon.length > 350) return '';
+    const trimmed = icon.trim();
+    if (/^(?:\.?\/|assets\/|wiki\/|data\/)/i.test(trimmed) && !trimmed.startsWith('//')) {
+      try {
+        const resolved = new URL(trimmed, location.origin);
+        if (resolved.origin === location.origin && /\.(?:png|webp|avif|jpe?g)$/i.test(resolved.pathname)) {
+          return resolved.href;
+        }
+      } catch {
+        return '';
+      }
+    }
     try {
-      const url = new URL(icon);
-      if (url.origin === 'https://play.nightcamp.app' && !url.username && !url.password &&
-          /\.(?:png|webp|avif|jpe?g)$/i.test(url.pathname)) return url.href;
+      const url = new URL(trimmed);
+      if ((url.origin === location.origin || url.origin === 'https://play.nightcamp.app') &&
+          !url.username && !url.password && /\.(?:png|webp|avif|jpe?g)$/i.test(url.pathname)) {
+        return url.href;
+      }
     } catch {
       // Older entries may have no image.
     }
@@ -1386,6 +1575,7 @@ function mountNightCampHelper() {
     if (!detail || typeof detail !== 'object') return;
     const entry = normalizeFarmLoot({ ...detail, map: currentZone() || destination, at: Date.now() });
     if (!entry) return;
+    addSessionLoot(entry);
     farmLoot.unshift(entry);
     if (farmLoot.length > farmLootLimit) farmLoot.length = farmLootLimit;
     try {
@@ -1486,7 +1676,7 @@ function mountNightCampHelper() {
   }
   // Full camp routine: repair, restock potions, then sell leftover junk before heading back out.
   class CampRoutineRequested extends Error {}
-  const returnToCampPattern = /^(?:Return to Camp|กลับค่าย|กลับไปที่ค่าย)(?=$|[\s(\d])/i;
+  const returnToCampPattern = /(?:^|[\s\W])(?:Return to Camp|กลับค่าย|กลับไปที่ค่าย)(?=$|[\s(\d])/i;
   const isShown = element => element.getClientRects().length &&
     getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none';
   function returnToCamp() {
@@ -1494,8 +1684,10 @@ function mountNightCampHelper() {
     const faint = document.querySelector('[data-sq="fallen"]')?.querySelector('button[data-a="go"]');
     if (faint && isShown(faint)) return faint;
     // Fast path: any real <button> labelled Return to Camp.
-    const button = [...document.querySelectorAll('button')].find(element =>
-      isShown(element) && returnToCampPattern.test((element.innerText || '').trim()));
+    const button = [...document.querySelectorAll('button')].find(element => {
+      const text = (element.innerText || '').trim();
+      return text.length <= 40 && isShown(element) && returnToCampPattern.test(text);
+    });
     if (button) return button;
     // Fallback: the control may be rendered as a styled non-button element (span/div/role=button).
     return [...document.querySelectorAll('[role="button"], a, [class*="bt"], [data-a], [data-sqb]')].find(element => {
@@ -1574,10 +1766,13 @@ function mountNightCampHelper() {
   async function respawn(signal, resumeMessage, runStep = runOnce, { retryClick = false } = {}) {
     startedAuto = false;
     walkingToDestination = false;
+    addSessionDownCount(1);
     say('ตัวละครล้ม · กำลังกลับค่าย');
     dismissFarmReport(signal);
-    const characterReady = () => Boolean(hudAuto() && currentZone() && weight() !== null &&
-      healthRatio({ hudOnly: true }) !== 0);
+    const characterReady = () => {
+      const zoneReady = Boolean(currentZone() || farmSpotGame('read')?.map === 'camp');
+      return Boolean(hudAuto() && zoneReady && weight() !== null && healthRatio({ hudOnly: true }) !== 0);
+    };
     const canReturn = action => action && !action.disabled && action.getAttribute('aria-disabled') !== 'true';
     let nextClickAt = 0;
     const requestReturn = action => {
@@ -2136,6 +2331,7 @@ function mountNightCampHelper() {
     if (autoOn()) press(signal, hudAuto(), 'ปิด AUTO ในค่ายไม่ได้');
     say('กำลังเดินไปร้านลุงโกโก้');
     await openUncleCocoShop(signal);
+    addSessionCampSale(1);
     return 'ถึงร้านลุงโกโก้แล้ว';
   }
 
@@ -2183,10 +2379,15 @@ function mountNightCampHelper() {
       });
       if (!target) break;
       const id = target.getAttribute('data-sellg');
+      const coinsBeforeGear = shopCoins();
       say('กำลังขายอุปกรณ์ที่เลือก · ชิ้นที่ ' + (sold + 1));
       press(signal, target, 'ขายอุปกรณ์ไม่ได้');
       await waitFor(signal, () => !shopWindow()?.querySelector(`button[data-sellg="${CSS.escape(id)}"]`),
         6000, 'ยังยืนยันการขายอุปกรณ์ไม่ได้', 150);
+      const coinsAfterGear = shopCoins();
+      if (coinsBeforeGear !== null && coinsAfterGear !== null && coinsAfterGear > coinsBeforeGear) {
+        addSessionCoins(coinsAfterGear - coinsBeforeGear);
+      }
       sold++;
     }
     // Restore the "All" view so the material Sell All step behaves exactly as before.
@@ -2227,10 +2428,7 @@ function mountNightCampHelper() {
     say('กำลังไปหาลุงโกโก้');
     dismissFarmReport(signal);
     if (warpBeforeSale) {
-      if (autoOn()) {
-        press(signal, hudAuto(), 'หยุด AUTO เพื่อไปขายไม่ได้');
-        await runStep(() => waitFor(signal, () => !autoOn(), 2500, 'เกมยังไม่หยุด AUTO ก่อนขาย', 100, false, onTravelPoll));
-      }
+      await stopAutoBeforeAction(signal, runStep, 'ก่อนขาย', onTravelPoll);
       if (!forestCampZone.test(currentZone() || '')) say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อขาย');
       await warpToForestCamp(signal, { runStep, onPoll: onTravelPoll });
       say('กำลังเดินไปร้านลุงโกโก้เพื่อขาย');
@@ -2280,7 +2478,8 @@ function mountNightCampHelper() {
     }
     if (!amount) throw new Error('ร้านแสดงยอดขายเป็น 0 กรุณาตรวจวัสดุหรือนำของไปฝากคลัง');
     const before = weight();
-    const coinsBefore = forPurchase ? shopCoins() : null;
+    const trackedCoinsBefore = shopCoins();
+    const coinsBefore = forPurchase ? trackedCoinsBefore : null;
     if (forPurchase && coinsBefore === null) throw new Error('อ่านยอดเหรียญก่อนขายวัสดุไม่ได้');
     say('กำลังขายวัสดุทั้งหมด ' + amount + ' เหรียญ');
     press(signal, sale, 'เปิดยืนยันการขายไม่ได้');
@@ -2295,8 +2494,15 @@ function mountNightCampHelper() {
       const load = weight();
       return load !== null && load < before && (!forPurchase || (shopCoins() ?? 0) > coinsBefore);
     }, 7000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
+    addSessionCampSale(1);
+    const trackedCoinsAfter = shopCoins();
+    if (trackedCoinsBefore !== null && trackedCoinsAfter !== null && trackedCoinsAfter > trackedCoinsBefore) {
+      addSessionCoins(trackedCoinsAfter - trackedCoinsBefore);
+    } else if (Number.isSafeInteger(amount) && amount > 0) {
+      addSessionCoins(amount);
+    }
     if (!forPurchase) await dismissSaleWindows(signal);
-    if (weight() >= 0.9) throw new Error('ขายแล้วแต่น้ำหนักยังถึง 90% กรุณาฝากของในคลัง');
+    if ((weight() ?? 0) >= sellThresholdRatio()) throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${sellThresholdPercent()}% กรุณาฝากของในคลัง`);
   }
 
   async function startFarming(signal, assistBeforeAuto, spot) {
@@ -2361,7 +2567,7 @@ function mountNightCampHelper() {
       try {
         await waitFor(signal, () => hudAuto() && currentZone() && weight() !== null,
           3500, 'เกมยังเปลี่ยนพื้นที่อยู่ เปิด AUTO ไม่ได้', 100);
-        if (forestCampZone.test(currentZone()) || weight() >= 0.9 || weightPrompt()) return;
+        if (forestCampZone.test(currentZone()) || (weight() ?? 0) >= sellThresholdRatio() || weightPrompt()) return;
         if (spot && !atSavedFarmSpot(spot)) return;
         await dismissFarmMap(signal);
         if (!autoOn()) await startFarming(signal, undefined, spot);
@@ -2374,6 +2580,27 @@ function mountNightCampHelper() {
       }
     }
     say('หยุด Helper แล้ว · AUTO ของเกมยังทำงาน');
+  }
+
+  async function stopAutoBeforeAction(signal, runStep, reasonLabel, onPoll) {
+    if (!autoOn()) return;
+    startedAuto = true;
+    await runStep(async () => {
+      if (!autoOn()) return;
+      let nextClickAt = 0;
+      await waitFor(signal, () => {
+        if (!autoOn()) return true;
+        const now = performance.now();
+        if (now >= nextClickAt) {
+          const button = hudAuto();
+          if (button && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
+            button.click();
+          }
+          nextClickAt = now + 1200;
+        }
+        return false;
+      }, 6000, 'เกมยังไม่หยุด AUTO ' + reasonLabel, 120, false, onPoll);
+    });
   }
 
   async function escapeToCamp(signal, shortage, revive) {
@@ -2425,7 +2652,8 @@ function mountNightCampHelper() {
     if (!stillRequested()) return false;
     pressWarp(signal, warp, 'กดวาร์ป Forest Camp ไม่ได้');
     await verifyGameAction(signal, runStep, () => forestCampZone.test(currentZone() || '') ||
-      mapMatches(mapArea(mapWindow()), 'Forest Camp'), 8000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
+      mapMatches(mapArea(mapWindow()), 'Forest Camp') ||
+      farmSpotGame('read')?.map === 'camp', 10000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
     walkingToDestination = false;
     await dismissFarmMap(signal);
     return true;
@@ -2463,11 +2691,7 @@ function mountNightCampHelper() {
 
   async function repairAtCamp(signal, runStep) {
     checkAlive();
-    if (autoOn()) {
-      startedAuto = true;
-      press(signal, hudAuto(), 'หยุด AUTO เพื่อไปซ่อมไม่ได้');
-      await runStep(() => waitFor(signal, () => !autoOn(), 2500, 'เกมยังไม่หยุด AUTO ก่อนกลับค่าย', 100));
-    }
+    await stopAutoBeforeAction(signal, runStep, 'ก่อนกลับค่าย');
     dismissFarmReport(signal);
     say('กำลังกลับ Forest Camp เพื่อซ่อมอุปกรณ์');
     await warpToForestCamp(signal, { runStep });
@@ -2745,11 +2969,7 @@ function mountNightCampHelper() {
 
   async function restockAtCamp(signal, request, potionShortage, runStep) {
     const { potions } = request;
-    if (autoOn()) {
-      startedAuto = true;
-      press(signal, hudAuto(), 'หยุด AUTO เพื่อเติมยาไม่ได้');
-      await runStep(() => waitFor(signal, () => !autoOn(), 2500, 'เกมยังไม่หยุด AUTO ก่อนเติมยา', 100));
-    }
+    await stopAutoBeforeAction(signal, runStep, 'ก่อนเติมยา');
 
     dismissFarmReport(signal);
     say('กำลังวาร์ปกลับ Forest Camp เพื่อไปจุดคราฟยา');
@@ -2935,10 +3155,7 @@ function mountNightCampHelper() {
     dismissFarmReport(signal);
     say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อซื้อยา');
     await warpToForestCamp(signal, { runStep });
-    if (autoOn()) {
-      press(signal, hudAuto(), 'ปิด AUTO ในค่ายไม่ได้');
-      await runStep(() => waitFor(signal, () => !autoOn(), 2500, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา', 100));
-    }
+    await stopAutoBeforeAction(signal, runStep, 'ก่อนซื้อยา');
     say('กำลังเดินไปร้านลุงโกโก้เพื่อซื้อยา');
     await runStep(() => openUncleCocoShop(signal));
     await openPotionCart(signal, runStep);
@@ -2966,7 +3183,7 @@ function mountNightCampHelper() {
     await confirmPotionOrder(signal, order, totalCost, runStep);
 
     await dismissSaleWindows(signal);
-    if ((weight() ?? 0) >= 0.9) return 'ซื้อยาแล้ว · กระเป๋าถึง 90% กรุณาจัดการของ';
+    if ((weight() ?? 0) >= sellThresholdRatio()) return `ซื้อยาแล้ว · กระเป๋าถึง ${sellThresholdPercent()}% กรุณาจัดการของ`;
     const low = potions.find(potion => (potionStock(potion) ?? -1) <= potion.threshold);
     if (low) return `ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`;
     say('ซื้อยาแล้ว');
@@ -3008,7 +3225,7 @@ function mountNightCampHelper() {
     const checkFarmNeeds = () => {
       if (healthRatio({ hudOnly: true }) === 0) throw new CharacterDown('ตัวละครล้ม');
       checkAlive();
-      salePending ||= shouldSell && ((weight() ?? 0) >= 0.9 || Boolean(weightPrompt()));
+      salePending ||= shouldSell && ((weight() ?? 0) >= sellThresholdRatio() || Boolean(weightPrompt()));
       const campRoutineOn = campRoutineToggle.checked;
       const shortage = potionShortage();
       if (restockEnabled) {
@@ -3110,15 +3327,16 @@ function mountNightCampHelper() {
     while (!signal.aborted) {
       try {
         checkFarmNeeds();
-        await runStep(() => waitFor(signal, () => hudAuto() && weight() !== null, 3500,
+        await runStep(() => waitFor(signal, () => hudAuto() && weight() !== null &&
+          Boolean(currentZone() || farmSpotGame('read')?.map), 5000,
           'กรุณาเข้าเล่นด้วยตัวละครและใช้หน้าจอเกมแบบเดิม'));
         checkFarmNeeds();
         // Sell on every camp visit (restock, repair, or revive) when the character is already at camp.
         if (sellEveryCampToggle.checked && !salePending && forestCampZone.test(currentZone() || '')) {
           salePending = opportunisticSale = true;
         }
-        if (salePending || weight() >= 0.9 || weightPrompt()) {
-          if (!shouldSell && !opportunisticSale) throw new Error('กระเป๋าถึง 90% ระบบรอให้คุณจัดการของ');
+        if (salePending || (weight() ?? 0) >= sellThresholdRatio() || weightPrompt()) {
+          if (!shouldSell && !opportunisticSale) throw new Error(`กระเป๋าถึง ${sellThresholdPercent()}% ระบบรอให้คุณจัดการของ`);
           await sellMaterials(signal, runStep, {
             warpBeforeSale: !opportunisticSale, opportunistic: opportunisticSale, onTravelPoll: healBeforeAuto
           });
@@ -3221,7 +3439,7 @@ function mountNightCampHelper() {
       dismissFarmReport(signal);
       checkFarmNeeds();
       closeArrivalMap();
-      if ((weight() ?? 0) >= 0.9 || weightPrompt()) {
+      if ((weight() ?? 0) >= sellThresholdRatio() || weightPrompt()) {
         if (autoOn()) press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
         startedAuto = false;
         return;
@@ -3793,6 +4011,7 @@ function mountNightCampHelper() {
     run = controller;
     licenseStop = null;
     trackingFarm = Boolean(farmDestination);
+    resetSessionStats();
     if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
     runDone = runHelper(controller, action, farmDestination);
     return runDone;
@@ -3805,7 +4024,7 @@ function mountNightCampHelper() {
     loadButton.disabled = true;
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
       warpToggle.disabled = hopToggle.disabled = recordButton.disabled = clearSpotsButton.disabled = true;
-    mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = farmWarpToggle.disabled = sellToggle.disabled =
+    mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled =
       autoRepairToggle.disabled = travelHealToggle.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = true;
     for (const input of sellGearInputs) input.disabled = true;
     keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = true;
@@ -3820,6 +4039,7 @@ function mountNightCampHelper() {
       outcome = signal.aborted ? 'หยุดแล้ว' : error?.message || 'เกิดข้อผิดพลาดระหว่างทำงาน';
     } finally {
       trackingFarm = false;
+      pauseSessionTimer();
       say(licenseStop?.message || outcome);
       const changingToShop = signal.reason === switchToShop;
       // A manual Stop press turns off the game's AUTO too, so both the helper and the in-game bot stop.
@@ -3861,7 +4081,7 @@ function mountNightCampHelper() {
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
         warpToggle.disabled = hopToggle.disabled = recordButton.disabled = clearSpotsButton.disabled = false;
       loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =
-        farmWarpToggle.disabled = sellToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = false;
+        farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = false;
       for (const input of sellGearInputs) input.disabled = false;
       keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = false;
       restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = false;

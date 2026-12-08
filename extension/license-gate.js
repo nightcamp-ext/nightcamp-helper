@@ -9,7 +9,39 @@ globalThis.nightCampLicense = (() => {
   let deadlineTimer;
   let pollTimer;
   let updateControls;
+  let invalidated = false;
   const now = () => performance.timeOrigin + performance.now();
+
+  function isContextValid() {
+    if (invalidated) return false;
+    try {
+      if (!chrome?.runtime?.id) {
+        invalidated = true;
+        return false;
+      }
+      return true;
+    } catch {
+      invalidated = true;
+      return false;
+    }
+  }
+
+  function isInvalidatedError(err) {
+    const msg = String(err?.message || err || '');
+    return msg.includes('Extension context invalidated');
+  }
+
+  function stopTimers() {
+    clearTimeout(deadlineTimer);
+    clearTimeout(pollTimer);
+    deadlineTimer = undefined;
+    pollTimer = undefined;
+  }
+
+  function markInvalidated() {
+    invalidated = true;
+    stopTimers();
+  }
 
   function applyState(active, code, nextDeadline, nextKind, nextDeadlineCode, forceNotify = false) {
     const prevDeadline = deadline;
@@ -39,12 +71,14 @@ globalThis.nightCampLicense = (() => {
   }
 
   function allowed() {
+    if (!isContextValid()) return false;
     if (unlocked && now() >= deadline) setUnlocked(false, deadlineCode);
     return unlocked;
   }
 
   function checkDeadline() {
     clearTimeout(deadlineTimer);
+    if (!isContextValid()) return;
     if (allowed()) {
       deadlineTimer = setTimeout(checkDeadline, Math.max(0, Math.ceil(deadline - now())));
     }
@@ -67,7 +101,7 @@ globalThis.nightCampLicense = (() => {
       nextDeadlineCode,
       forceNotify
     );
-    if (active) checkDeadline();
+    if (active && isContextValid()) checkDeadline();
   }
 
   return {
@@ -77,36 +111,81 @@ globalThis.nightCampLicense = (() => {
       updateControls = callback;
       async function poll() {
         clearTimeout(pollTimer);
-        const result = await chrome.runtime.sendMessage({ type: 'nightcamp:status' }).catch(() => null);
+        if (!isContextValid()) {
+          markInvalidated();
+          return;
+        }
+
+        let result = null;
+        try {
+          result = await chrome.runtime.sendMessage({ type: 'nightcamp:status' });
+        } catch (err) {
+          if (isInvalidatedError(err)) {
+            markInvalidated();
+            return;
+          }
+          result = null;
+        }
+
+        if (!isContextValid()) {
+          markInvalidated();
+          return;
+        }
+
         if (result) {
           ingestResult(result, false);
         }
-        pollTimer = setTimeout(poll, unlocked ? 12_000 : 3000);
+
+        if (isContextValid()) {
+          pollTimer = setTimeout(poll, unlocked ? 12_000 : 3000);
+        }
       }
 
       try {
-        chrome.runtime.onMessage.addListener((message) => {
-          if (message?.type === 'nightcamp:license-updated' && message.snapshot) {
-            ingestResult(message.snapshot, true);
-            void poll();
-          }
-        });
-      } catch {}
+        if (isContextValid()) {
+          chrome.runtime.onMessage.addListener((message) => {
+            if (!isContextValid()) {
+              markInvalidated();
+              return;
+            }
+            if (message?.type === 'nightcamp:license-updated' && message.snapshot) {
+              ingestResult(message.snapshot, true);
+              void poll();
+            }
+          });
+        }
+      } catch (err) {
+        if (isInvalidatedError(err)) markInvalidated();
+      }
 
       try {
-        chrome.storage?.onChanged?.addListener((changes, area) => {
-          if (area !== 'local') return;
-          const cachedChange = changes['nightcamp-license-cache-v1'];
-          const updatedAtChange = changes['nightcamp-license-updated-at'];
-          if (cachedChange?.newValue) {
-            ingestResult(cachedChange.newValue, true);
-          } else if (updatedAtChange?.newValue) {
-            void poll();
-          }
-        });
-      } catch {}
+        if (isContextValid()) {
+          chrome.storage?.onChanged?.addListener((changes, area) => {
+            if (!isContextValid()) {
+              markInvalidated();
+              return;
+            }
+            if (area !== 'local') return;
+            const cachedChange = changes['nightcamp-license-cache-v1'];
+            const updatedAtChange = changes['nightcamp-license-updated-at'];
+            if (cachedChange?.newValue) {
+              ingestResult(cachedChange.newValue, true);
+            } else if (updatedAtChange?.newValue) {
+              void poll();
+            }
+          });
+        }
+      } catch (err) {
+        if (isInvalidatedError(err)) markInvalidated();
+      }
 
-      document.addEventListener('visibilitychange', allowed);
+      document.addEventListener('visibilitychange', () => {
+        if (!isContextValid()) {
+          markInvalidated();
+          return;
+        }
+        allowed();
+      });
       void poll();
     }
   };
