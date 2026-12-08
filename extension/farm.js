@@ -238,7 +238,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.11';
+  const version = '1.0.12';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -258,6 +258,7 @@ function mountNightCampHelper() {
       header { display: flex; flex-direction: column; gap: 2px; color: #ffda82; font-weight: 700 }
       .header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px }
       .header-title { flex: 1; min-width: 74px; line-height: 1.25; word-break: keep-all }
+      .header-version { display: block; margin-top: 2px; font-size: 11px; color: #bed0e8; font-weight: 600 }
       .header-right { display: flex; align-items: center; gap: 4px; flex: none }
       .header-sub { display: flex; justify-content: flex-end }
       .hotkey-hint { color: #bed0e8; font-size: 10px; font-weight: 400; white-space: nowrap }
@@ -290,6 +291,10 @@ function mountNightCampHelper() {
       .settings select, .settings button, .settings input[type="search"] { margin: 3px 0; padding: 4px 6px }
       .settings label { margin-top: 3px }
       .settings input[type="checkbox"] { margin: 0 4px 0 0; vertical-align: -2px }
+      .sell-threshold-row, .inline-threshold-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; line-height: 1.4 }
+      .sell-threshold-row label, .inline-threshold-row label { display: inline; margin-top: 0 }
+      .sell-threshold-row select, .inline-threshold-row select { display: inline-block; width: auto; min-width: 50px; margin: 0; padding: 2px 5px; border-radius: 5px; background: #f4f6fc; color: #14233a; font-weight: 600 }
+      .sell-threshold-row > span:last-child, .inline-threshold-row > span:last-child { white-space: nowrap; color: #dce8f8; font-weight: 600 }
       .group { margin-top: 8px; padding: 6px 9px 8px; border: 1px solid #2f456a;
         border-radius: 8px; background: #0f1d33 }
       .group-title { color: #ffda82; font-weight: 700; font-size: 10.5px; letter-spacing: .4px;
@@ -379,7 +384,7 @@ function mountNightCampHelper() {
         <span style="display:none;align-items:center;justify-content:center;gap:4px;color:#ffda82;font-weight:800;font-size:13px;letter-spacing:.3px">🔥 NC</span>
       </summary>
       <div class="settings">
-      <header><div class="header-top"><div class="header-title"><span>Night Camp Helper</span> <small>v${version}</small></div><div class="header-right"><span class="bot-badge" data-bot-badge title="กดปุ่ม F2 เพื่อเริ่มหรือหยุดบอท">F2 · พร้อมเริ่ม</span><button type="button" class="header-history-btn" data-history-open>ประวัติ</button></div></div><div class="header-sub"><span class="hotkey-hint">กด F2 เพื่อเริ่ม / หยุดบอท</span></div></header>
+      <header><div class="header-top"><div class="header-title"><span>Night Camp Helper</span> <small class="header-version">v${version}</small></div><div class="header-right"><span class="bot-badge" data-bot-badge title="กดปุ่ม F2 เพื่อเริ่มหรือหยุดบอท">F2 · พร้อมเริ่ม</span><button type="button" class="header-history-btn" data-history-open>ประวัติ</button></div></div><div class="header-sub"><span class="hotkey-hint">กด F2 เพื่อเริ่ม / หยุดบอท</span></div></header>
       <div class="license-bar"><span class="license-status missing" data-license-info>ยังไม่ได้ใส่ Key</span><button type="button" class="license-pill-btn" data-license-open>เปิดใช้คีย์</button></div>
       <div data-license-controls inert>
       <div class="mode-row">
@@ -425,7 +430,7 @@ function mountNightCampHelper() {
          <small data-farm-spot-label hidden></small>
         <div class="group">
           <div class="group-title">การขาย</div>
-          <label><input type="checkbox" data-sell> ขายวัสดุทั้งหมดเมื่อถึง <select data-sell-threshold><option value="50">50</option><option value="70">70</option><option value="90">90</option></select>%</label>
+          <div class="sell-threshold-row"><label><input type="checkbox" data-sell> ขายวัสดุทั้งหมดเมื่อถึง</label> <select data-sell-threshold><option value="50">50</option><option value="70">70</option><option value="90">90</option></select><span>%</span></div>
           <label title="ทุกครั้งที่กลับถึงแคมป์ (เติมยา ซ่อม หรือฟื้นหลังตาย) จะแวะขายของที่ร้านลุงโกโก้ ถ้าไม่มีของขายจะข้ามไป"><input type="checkbox" data-sell-every-camp> ขายของทุกครั้งที่กลับแคมป์</label>
           <div class="sellgear" title="ขายอุปกรณ์ตามระดับที่ติ๊ก ที่ร้านลุงโกโก้ตอนขายของ · เกมกันของที่ใส่อยู่และที่ล็อกไว้ให้อยู่แล้ว · ไม่ติ๊ก = ไม่ขายอุปกรณ์">
             <span>ขายอุปกรณ์ระดับ:</span>
@@ -441,7 +446,7 @@ function mountNightCampHelper() {
         </div>
         <div class="group">
           <div class="group-title">ยา &amp; ซ่อม</div>
-          <label title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><input type="checkbox" data-auto-repair> ซ่อมอัตโนมัติเมื่ออาวุธเหลือ <select data-repair-threshold><option value="20">20</option><option value="15">15</option><option value="10">10</option></select>%</label>
+          <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมอัตโนมัติเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
           <label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP เหลือ 50%</label>
           <label class="restock-toggle"><input type="checkbox" data-restock> วาร์ปกลับค่ายเติมยาอัตโนมัติ</label>
           <div class="utility-row">
@@ -454,7 +459,7 @@ function mountNightCampHelper() {
           <label title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
           <label title="เมื่อถึงคิวกลับแคมป์ (ยาต่ำหรืออาวุธใกล้พัง) จะซ่อม → เติมยา → ขายขยะให้หมด ครบชุดก่อนวาร์ปกลับฟาร์มจุดเดิม ต้องเปิด 'วาร์ปกลับค่ายเติมยาอัตโนมัติ' ด้วย"><input type="checkbox" data-camp-routine> ทำกิจวัตรที่แคมป์ครบชุดก่อนออกฟาร์ม</label>
           <label><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อบอทหยุดเอง</label>
-          <label title="ถ้าสถานะในแผงไม่เปลี่ยนนานเกินเวลาที่ตั้ง (อาจค้าง) จะเล่นเสียงเตือนและหยุดบอท เพื่อให้มาตรวจ"><input type="checkbox" data-watchdog> เตือน/หยุดเมื่อค้างเกิน <select data-watchdog-min><option value="3">3</option><option value="5">5</option><option value="10">10</option></select> นาที</label>
+          <div class="inline-threshold-row" title="ถ้าสถานะในแผงไม่เปลี่ยนนานเกินเวลาที่ตั้ง (อาจค้าง) จะเล่นเสียงเตือนและหยุดบอท เพื่อให้มาตรวจ"><label><input type="checkbox" data-watchdog> เตือน/หยุดเมื่อค้างเกิน</label> <select data-watchdog-min><option value="3">3</option><option value="5">5</option><option value="10">10</option></select><span>นาที</span></div>
         </div>
       </section>
       <section data-mine-settings hidden>
