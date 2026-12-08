@@ -4149,6 +4149,8 @@ function mountNightCampHelper() {
   // --- Auto Update Popup (GitHub version.json check) ---
   const remoteVersionUrl = 'https://raw.githubusercontent.com/nightcamp-ext/nightcamp-helper/main/extension/version.json';
   const skippedUpdateKey = 'nightcamp-farm-helper-skipped-version';
+  let skippedSessionVersion = '';
+  try { localStorage.removeItem(skippedUpdateKey); } catch {}
 
   function compareSemver(a, b) {
     const pa = String(a || '').split('.').map(n => parseInt(n, 10) || 0);
@@ -4182,7 +4184,7 @@ function mountNightCampHelper() {
     dlg.showModal();
 
     dlg.querySelector('[data-skip-update]')?.addEventListener('click', () => {
-      try { localStorage.setItem(skippedUpdateKey, String(info.version)); } catch {}
+      skippedSessionVersion = String(info.version || '').trim();
       dlg.close();
       dlg.remove();
     });
@@ -4209,9 +4211,7 @@ function mountNightCampHelper() {
       const res = await fetch(`${remoteVersionUrl}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      let skipped = '';
-      try { skipped = localStorage.getItem(skippedUpdateKey) || ''; } catch {}
-      if (skipped && compareSemver(data.version, skipped) <= 0) return;
+      if (skippedSessionVersion && compareSemver(data.version, skippedSessionVersion) <= 0) return;
       showUpdatePopup(data);
     } catch {
       // Ignore network errors silently during gameplay

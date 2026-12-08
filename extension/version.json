@@ -1,4 +1,6 @@
 {
   "version": "1.0.11",
+  "title": "อัปเดต Night Camp Helper v1.0.11",
+  "notes": "- ปรับบอทให้ลื่นขึ้น\n- เพิ่มข้อมูลการฟาร์ม เงิน การ์ด กล่อง สถานะต่างๆ ในประวัติ\n- ย้ายประวัติไว้ด้านบน\n- แก้ไขบัคขายของเมื่อน้ำหนักถึงค่าต่างๆ",
   "download_url": "https://github.com/nightcamp-ext/nightcamp-helper/releases/download/v1.0.11/NightCampExt-Standalone-v1.0.11.zip"
 }
