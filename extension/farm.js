@@ -240,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.14';
+  const version = '1.0.15';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
