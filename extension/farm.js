@@ -240,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.15';
+  const version = '1.0.16';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -253,7 +253,7 @@ function mountNightCampHelper() {
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; max-width: 72px; max-height: 58px; width: auto; height: auto; object-fit: contain; pointer-events: none }
-      .settings { display: flex; flex-direction: column; width: 268px; max-width: calc(100vw - 34px); max-height: min(460px, calc(100vh - 110px));
+      .settings { display: flex; flex-direction: column; width: 268px; max-width: calc(100vw - 34px); max-height: min(640px, calc(100vh - 80px));
         overflow: hidden; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12px }
       .settings-fixed { flex: none; padding: 6px 8px 5px; background: #172841; border-bottom: 1px solid #2f456a; z-index: 2 }
@@ -359,7 +359,7 @@ function mountNightCampHelper() {
       .map-picker-menu { padding: 3px; border: 1px solid #61749a; border-radius: 5px }
       .map-caption { display: block; margin-top: 3px }
       input[type="search"] { background: #f4f6fc; color: #14233a; border: 1px solid #8799b3 }
-      .map-results { max-height: 112px; overflow-y: auto;
+      .map-results { max-height: 170px; overflow-y: auto;
         border-radius: 4px; padding: 2px; background: #101a30 }
       .map-results button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 6px;
         margin: 0; text-align: left; background: transparent;
@@ -1741,7 +1741,7 @@ function mountNightCampHelper() {
     }
     status.textContent = message;
     status.title = message;
-    title.textContent = run ? 'Night Camp · ทำงานอยู่' : 'Night Camp Helper';
+    title.textContent = run ? 'Night Camp · ทำงาน' : 'Night Camp Helper';
     updateBotBadge(Boolean(run));
     if (trackingFarm) recordFarmEvent(message);
   }
