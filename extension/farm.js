@@ -2442,22 +2442,8 @@ function mountNightCampHelper() {
   }
 
   function dismissFarmReport(signal) {
-    const panel = gameWindow('report');
-    if (!panel) {
-      nextReportCloseAt = 0;
-      tryReportCross = false;
-      return;
-    }
-    const now = performance.now();
-    if (now < nextReportCloseAt) return;
-    const ok = visible('button[data-a="ok"]', panel);
-    const cross = visible('button[data-sqb="close"]', panel);
-    const buttons = tryReportCross ? [cross, ok] : [ok, cross];
-    const close = buttons.find(button => button && !button.disabled && button.getAttribute('aria-disabled') !== 'true');
-    if (!close) return;
-    nextReportCloseAt = now + 450;
-    tryReportCross = close !== cross;
-    press(signal, close, 'ปิดสรุปรอบฟาร์มไม่ได้');
+    // Do not auto-close the farm report window when opened by the user.
+    return;
   }
 
   function closeShopWindows(signal) {
