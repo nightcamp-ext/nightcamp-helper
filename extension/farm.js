@@ -240,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.15';
+  const version = '1.0.14';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -253,11 +253,19 @@ function mountNightCampHelper() {
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; max-width: 72px; max-height: 58px; width: auto; height: auto; object-fit: contain; pointer-events: none }
-      .settings { display: flex; flex-direction: column; width: 222px; max-width: calc(100vw - 34px); max-height: min(460px, calc(100vh - 110px));
+      .settings { display: flex; flex-direction: column; width: 268px; max-width: calc(100vw - 34px); max-height: min(460px, calc(100vh - 110px));
         overflow: hidden; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12px }
       .settings-fixed { flex: none; padding: 6px 8px 5px; background: #172841; border-bottom: 1px solid #2f456a; z-index: 2 }
-      .settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 6px }
+      .settings-scroll { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 4px 8px 6px }
+      .farm-scroll-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px }
+      .farm-tabs { flex: none; display: grid; grid-template-columns: auto auto auto; gap: 3px; margin: 5px 0 6px; padding: 3px;
+        border: 1px solid #2f456a; border-radius: 7px; background: #0f1d33 }
+      .farm-tab-btn { margin: 0 !important; padding: 4px 5px !important; font-size: 10px; line-height: 1.2;
+        border-radius: 5px; background: transparent; color: #bed0e8; font-weight: 700; text-align: center }
+      .farm-tab-btn:hover { background: #1e3352; color: #f4f6fc }
+      .farm-tab-btn.active { background: #ffcc55; color: #14233a }
+      .farm-tab-panel { margin-top: 2px }
       .settings [hidden], dialog [hidden] { display: none }
       header { display: flex; flex-direction: column; gap: 2px; color: #ffda82; font-weight: 700 }
       .header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px }
@@ -293,7 +301,13 @@ function mountNightCampHelper() {
       .license-status.ok { color: #8ff5b5 }
       button.license-pill-btn { width: auto; flex: none; margin: 0; padding: 2px 7px; font-size: 10.5px;
         line-height: 1.25; border-radius: 4px; background: #ffcc55; color: #14233a; font-weight: 700 }
-      .mode-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 3px }
+
+      /* ขยับโปรไฟล์เข้ามาซ้าย ลดความกว้างโหมดลงให้พอดีไม่ตกขอบ */
+      .mode-profile-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 6px; align-items: end; margin-top: 2px }
+      .mode-profile-field { display: flex; flex-direction: column; min-width: 0; margin-top: 0 !important }
+      .mode-profile-label { display: block; line-height: 1.25; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+      .mode-profile-row select { margin: 0 !important; padding: 4px 5px !important; min-width: 0 }
+
       .license-timer { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 10.5px; color: #bed0e8; white-space: nowrap }
       .license-timer b { color: #8ff5b5; font-weight: 700 }
       .license-timer.expiring b { color: #ffd479 }
@@ -308,11 +322,21 @@ function mountNightCampHelper() {
       button[data-record] { background: #253d5b; color: #f4f6fc }
       .settings select, .settings button, .settings input[type="search"] { margin: 3px 0; padding: 4px 6px }
       .settings label { margin-top: 3px }
-      .settings input[type="checkbox"] { margin: 0 4px 0 0; vertical-align: -2px }
-      .sell-threshold-row, .inline-threshold-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; line-height: 1.4 }
-      .sell-threshold-row label, .inline-threshold-row label { display: inline; margin-top: 0 }
-      .sell-threshold-row select, .inline-threshold-row select { display: inline-block; width: auto; min-width: 50px; margin: 0; padding: 2px 5px; border-radius: 5px; background: #f4f6fc; color: #14233a; font-weight: 600 }
-      .sell-threshold-row > span:last-child, .inline-threshold-row > span:last-child { white-space: nowrap; color: #dce8f8; font-weight: 600 }
+      .settings input[type="checkbox"] { margin: 0 5px 0 0; vertical-align: -2px }
+
+      /* จัดแนวฟอร์มให้ตรงกัน (|) และผลักกล่องตัวเลข + หน่วยไปชิดขวาในคอลัมน์เดียวกัน */
+      .group label:not(.sell-threshold-row label):not(.inline-threshold-row label):not(.grade-grid label) {
+        display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; line-height: 1.3; text-align: left
+      }
+      .group label:not(.sell-threshold-row label):not(.inline-threshold-row label):not(.grade-grid label) > input[type="checkbox"] {
+        flex: none; margin: 2px 0 0 0
+      }
+      .sell-threshold-row, .inline-threshold-row { display: flex; align-items: center; gap: 4px; margin-top: 4px; line-height: 1.3 }
+      .sell-threshold-row label, .inline-threshold-row label { display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; margin-top: 0; line-height: 1.25; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+      .sell-threshold-row input[type="checkbox"], .inline-threshold-row input[type="checkbox"] { flex: none; margin: 0 }
+      .sell-threshold-row select, .inline-threshold-row select { flex: none; display: inline-block; width: 48px; margin-left: auto; padding: 1px 4px; font-size: 11px; border-radius: 5px; background: #f4f6fc; color: #14233a; font-weight: 600; text-align: center }
+      .sell-threshold-row > span:last-child, .inline-threshold-row > span:last-child { flex: none; width: 26px; white-space: nowrap; font-size: 11px; color: #dce8f8; font-weight: 600; text-align: left }
+
       .group { margin-top: 8px; padding: 6px 9px 8px; border: 1px solid #2f456a;
         border-radius: 8px; background: #0f1d33 }
       .group-title { color: #ffda82; font-weight: 700; font-size: 10.5px; letter-spacing: .4px;
@@ -321,8 +345,9 @@ function mountNightCampHelper() {
       .sellgear { margin-top: 5px }
       .sellgear > span { display: block; color: #bed0e8; margin-bottom: 1px }
       .grade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px }
-      .grade-grid label { margin-top: 1px }
-      .utility-row { display: flex; gap: 5px; justify-content: flex-end; margin-top: 3px }
+      .grade-grid label { display: flex; align-items: center; gap: 5px; margin-top: 1px; text-align: left }
+      .grade-grid input[type="checkbox"] { flex: none; margin: 0 }
+      .utility-row { display: flex; gap: 5px; justify-content: flex-end; margin-top: 4px }
       .utility-row button, button[data-load-maps] { width: auto; font-size: 11.5px;
         background: #283f60; color: #f4f6fc }
        .farm-spot-actions { justify-content: flex-start }
@@ -355,7 +380,7 @@ function mountNightCampHelper() {
         gap: 7px; margin: 6px 0 8px; color: #bed0e8; font-size: 12px }
       .ore-icon { width: 24px; height: 24px; background-repeat: no-repeat }
       .ore-info a { color: #ffda82 }
-      .restock-toggle { display: flex; align-items: start; gap: 5px }
+      .restock-toggle { display: flex; align-items: flex-start; gap: 5px }
       .restock-edit, .restock-cancel { background: #283f60; color: #f4f6fc }
       dialog { box-sizing: border-box; width: 460px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 28px);
         background: #172841; color: #f4f6fc; border: 1px solid #61749a; border-radius: 10px; padding: 14px;
@@ -417,81 +442,97 @@ function mountNightCampHelper() {
         <div class="status-timer-row"><p class="header-status" role="status">พร้อม</p><span class="license-timer" data-license-timer hidden>🕒 <b></b></span></div>
       </div>
       <div class="settings-scroll" data-license-controls inert>
-      <div class="mode-row">
-        <span>โหมด</span>
-      </div>
-      <select data-mode aria-label="โหมด">
-        <option value="farm">ฟาร์มมอนสเตอร์</option>
-        <option value="mine">ขุดแร่</option>
-        <option value="quest">ออโต้เควสเนื้อเรื่อง</option>
-      </select>
-      <label title="แยกการตั้งค่าของแต่ละไอดีเกม เปลี่ยนโปรไฟล์แล้วหน้าเกมจะรีเฟรชหนึ่งครั้ง">โปรไฟล์ไอดี
-        <select data-profile><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
-      </label>
-      <section data-farm-settings>
-        <span class="map-caption">แผนที่ฟาร์ม</span>
-        <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker"></button>
-        <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
-          <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
-            placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
-          <div class="map-results" id="nightcamp-map-results" data-map-results role="group"
-            aria-label="ผลการค้นหาแผนที่" hidden></div>
-           <div class="map-picker-actions">
-             <select data-map-sort aria-label="เรียงผลค้นหาแมพ">
-               <option value="match">ตามคำค้น</option>
-               <option value="level-asc">เลเวลน้อยก่อน</option>
-               <option value="level-desc">เลเวลมากก่อน</option>
-               <option value="exp-desc">EXP มากก่อน</option>
-               <option value="exp-asc">EXP น้อยก่อน</option>
-             </select>
-             <button type="button" data-load-maps>โหลดแมพจากเกม</button>
-           </div>
-           <div class="utility-row farm-spot-actions">
-             <button type="button" data-hide-farm-map>ลบแมพที่เลือก</button>
-             <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
-           </div>
+      <div class="mode-profile-row">
+        <div class="mode-profile-field">
+          <span class="mode-profile-label">โหมด</span>
+          <select data-mode aria-label="โหมด">
+            <option value="farm">ฟาร์มมอนสเตอร์</option>
+            <option value="mine">ขุดแร่</option>
+            <option value="quest">ออโต้เควสเนื้อเรื่อง</option>
+          </select>
         </div>
-        <select aria-label="แผนที่ฟาร์ม" hidden></select>
-         <div class="utility-row farm-spot-actions">
-           <button type="button" data-save-farm-spot>บันทึกจุดฟาร์มตรงนี้</button>
-           <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
-         </div>
-         <small data-farm-spot-label hidden></small>
-        <div class="group">
-          <div class="group-title">การขาย</div>
-          <div class="sell-threshold-row"><label><input type="checkbox" data-sell> ขายวัสดุทั้งหมดเมื่อถึง</label> <select data-sell-threshold><option value="50">50</option><option value="70">70</option><option value="90">90</option></select><span>%</span></div>
-          <label title="ทุกครั้งที่กลับถึงแคมป์ (เติมยา ซ่อม หรือฟื้นหลังตาย) จะแวะขายของที่ร้านลุงโกโก้ ถ้าไม่มีของขายจะข้ามไป"><input type="checkbox" data-sell-every-camp> ขายของทุกครั้งที่กลับแคมป์</label>
-          <div class="sellgear" title="ขายอุปกรณ์ตามระดับที่ติ๊ก ที่ร้านลุงโกโก้ตอนขายของ · เกมกันของที่ใส่อยู่และที่ล็อกไว้ให้อยู่แล้ว · ไม่ติ๊ก = ไม่ขายอุปกรณ์">
-            <span>ขายอุปกรณ์ระดับ:</span>
-            <div class="grade-grid">
-              <label><input type="checkbox" data-sellgear="Common"> Common</label>
-              <label><input type="checkbox" data-sellgear="Good"> Good</label>
-              <label><input type="checkbox" data-sellgear="Special"> Special</label>
-              <label><input type="checkbox" data-sellgear="Perfect"> Perfect</label>
+        <label class="mode-profile-field" title="แยกการตั้งค่าของแต่ละไอดีเกม เปลี่ยนโปรไฟล์แล้วหน้าเกมจะรีเฟรชหนึ่งครั้ง">
+          <span class="mode-profile-label">โปรไฟล์</span>
+          <select data-profile aria-label="โปรไฟล์"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </label>
+      </div>
+      <section data-farm-settings style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden">
+        <div class="farm-tabs" role="tablist" aria-label="หมวดตั้งค่าฟาร์ม">
+          <button type="button" role="tab" class="farm-tab-btn active" data-farm-tab="map" aria-selected="true">แมพ &amp; ขาย</button>
+          <button type="button" role="tab" class="farm-tab-btn" data-farm-tab="heal" aria-selected="false">ยา &amp; ซ่อม</button>
+          <button type="button" role="tab" class="farm-tab-btn" data-farm-tab="auto" aria-selected="false">อัตโนมัติ</button>
+        </div>
+        <div class="farm-scroll-body">
+        <div class="farm-tab-panel" data-farm-tab-panel="map">
+          <span class="map-caption">แผนที่ฟาร์ม</span>
+          <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker"></button>
+          <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
+            <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
+              placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
+            <div class="map-results" id="nightcamp-map-results" data-map-results role="group"
+              aria-label="ผลการค้นหาแผนที่" hidden></div>
+             <div class="map-picker-actions">
+               <select data-map-sort aria-label="เรียงผลค้นหาแมพ">
+                 <option value="match">ตามคำค้น</option>
+                 <option value="level-asc">เลเวลน้อยก่อน</option>
+                 <option value="level-desc">เลเวลมากก่อน</option>
+                 <option value="exp-desc">EXP มากก่อน</option>
+                 <option value="exp-asc">EXP น้อยก่อน</option>
+               </select>
+               <button type="button" data-load-maps>โหลดแมพจากเกม</button>
+             </div>
+             <div class="utility-row farm-spot-actions">
+               <button type="button" data-hide-farm-map>ลบแมพที่เลือก</button>
+               <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
+             </div>
+          </div>
+          <select aria-label="แผนที่ฟาร์ม" hidden></select>
+           <div class="utility-row farm-spot-actions">
+             <button type="button" data-save-farm-spot>บันทึกจุดฟาร์มตรงนี้</button>
+             <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
+           </div>
+           <small data-farm-spot-label hidden></small>
+          <div class="group">
+            <div class="group-title">การขาย</div>
+            <div class="sell-threshold-row"><label><input type="checkbox" data-sell> ขายวัสดุเมื่อถึง</label> <select data-sell-threshold><option value="50">50</option><option value="70">70</option><option value="90">90</option></select><span>%</span></div>
+            <label title="ทุกครั้งที่กลับถึงแคมป์ (เติมยา ซ่อม หรือฟื้นหลังตาย) จะแวะขายของที่ร้านลุงโกโก้ ถ้าไม่มีของขายจะข้ามไป"><input type="checkbox" data-sell-every-camp> ขายของทุกครั้งที่กลับแคมป์</label>
+            <div class="sellgear" title="ขายอุปกรณ์ตามระดับที่ติ๊ก ที่ร้านลุงโกโก้ตอนขายของ · เกมกันของที่ใส่อยู่และที่ล็อกไว้ให้อยู่แล้ว · ไม่ติ๊ก = ไม่ขายอุปกรณ์">
+              <span>ขายอุปกรณ์ระดับ:</span>
+              <div class="grade-grid">
+                <label><input type="checkbox" data-sellgear="Common"> Common</label>
+                <label><input type="checkbox" data-sellgear="Good"> Good</label>
+                <label><input type="checkbox" data-sellgear="Special"> Special</label>
+                <label><input type="checkbox" data-sellgear="Perfect"> Perfect</label>
+              </div>
+            </div>
+            <label title="ไม่ขายอุปกรณ์ที่ค่าสเตตัสออกมาระดับ Luck ท็อป (ดีสุด) แม้จะติ๊กระดับนั้นไว้"><input type="checkbox" data-keep-top-luck> เก็บของ Luck ท็อป (ไม่ขายแม้ติ๊กระดับ)</label>
+            <label title="เมื่อช่องอุปกรณ์ในกระเป๋าใกล้เต็ม จะกด Store All เก็บอุปกรณ์ที่ไม่ได้ใส่เข้าคลังรวม (ของใส่อยู่/ล็อกไม่ถูกเก็บ)"><input type="checkbox" data-store-gear> เก็บอุปกรณ์เข้าคลังเมื่อกระเป๋าใกล้เต็ม</label>
+          </div>
+        </div>
+        <div class="farm-tab-panel" data-farm-tab-panel="heal" hidden>
+          <div class="group">
+            <div class="group-title">ยา &amp; ซ่อม</div>
+            <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
+            <label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP เหลือ 50%</label>
+            <label class="restock-toggle"><input type="checkbox" data-restock> วาร์ปกลับค่ายเติมยาอัตโนมัติ</label>
+            <div class="utility-row">
+              <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
+              <button type="button" data-go-shop title="วาร์ปกลับ Forest Camp 20 เหรียญ แล้วเดินไปร้าน Uncle Coco">ไปร้าน</button>
             </div>
           </div>
-          <label title="ไม่ขายอุปกรณ์ที่ค่าสเตตัสออกมาระดับ Luck ท็อป (ดีสุด) แม้จะติ๊กระดับนั้นไว้"><input type="checkbox" data-keep-top-luck> เก็บของ Luck ท็อป (ไม่ขายแม้ติ๊กระดับ)</label>
-          <label title="เมื่อช่องอุปกรณ์ในกระเป๋าใกล้เต็ม จะกด Store All เก็บอุปกรณ์ที่ไม่ได้ใส่เข้าคลังรวม (ของใส่อยู่/ล็อกไม่ถูกเก็บ)"><input type="checkbox" data-store-gear> เก็บอุปกรณ์เข้าคลังเมื่อกระเป๋าใกล้เต็ม</label>
         </div>
-        <div class="group">
-          <div class="group-title">ยา &amp; ซ่อม</div>
-          <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมอัตโนมัติเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
-          <label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP เหลือ 50%</label>
-          <label class="restock-toggle"><input type="checkbox" data-restock> วาร์ปกลับค่ายเติมยาอัตโนมัติ</label>
-          <div class="utility-row">
-            <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
-            <button type="button" data-go-shop title="วาร์ปกลับ Forest Camp 20 เหรียญ แล้วเดินไปร้าน Uncle Coco">ไปร้าน</button>
+        <div class="farm-tab-panel" data-farm-tab-panel="auto" hidden>
+          <div class="group">
+            <div class="group-title">อัตโนมัติ</div>
+            <label title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
+            <label title="เมื่อถึงคิวกลับแคมป์ (ยาต่ำหรืออาวุธใกล้พัง) จะซ่อม → เติมยา → ขายขยะให้หมด ครบชุดก่อนวาร์ปกลับฟาร์มจุดเดิม ต้องเปิด 'วาร์ปกลับค่ายเติมยาอัตโนมัติ' ด้วย"><input type="checkbox" data-camp-routine> ทำกิจวัตรที่แคมป์ครบชุดก่อนออกฟาร์ม</label>
+            <label><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อบอทหยุดเอง</label>
+            <div class="inline-threshold-row" title="ถ้าสถานะในแผงไม่เปลี่ยนนานเกินเวลาที่ตั้ง (อาจค้าง) จะเล่นเสียงเตือนและหยุดบอท เพื่อให้มาตรวจ"><label><input type="checkbox" data-watchdog> เตือนเมื่อค้างเกิน</label> <select data-watchdog-min><option value="3">3</option><option value="5">5</option><option value="10">10</option></select><span>นาที</span></div>
           </div>
         </div>
-        <div class="group">
-          <div class="group-title">อัตโนมัติ</div>
-          <label title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
-          <label title="เมื่อถึงคิวกลับแคมป์ (ยาต่ำหรืออาวุธใกล้พัง) จะซ่อม → เติมยา → ขายขยะให้หมด ครบชุดก่อนวาร์ปกลับฟาร์มจุดเดิม ต้องเปิด 'วาร์ปกลับค่ายเติมยาอัตโนมัติ' ด้วย"><input type="checkbox" data-camp-routine> ทำกิจวัตรที่แคมป์ครบชุดก่อนออกฟาร์ม</label>
-          <label><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อบอทหยุดเอง</label>
-          <div class="inline-threshold-row" title="ถ้าสถานะในแผงไม่เปลี่ยนนานเกินเวลาที่ตั้ง (อาจค้าง) จะเล่นเสียงเตือนและหยุดบอท เพื่อให้มาตรวจ"><label><input type="checkbox" data-watchdog> เตือน/หยุดเมื่อค้างเกิน</label> <select data-watchdog-min><option value="3">3</option><option value="5">5</option><option value="10">10</option></select><span>นาที</span></div>
         </div>
       </section>
-      <section data-mine-settings hidden>
+      <section data-mine-settings hidden style="overflow-y:auto;flex:1 1 auto;min-height:0">
         <label>แร่ที่ต้องการขุด <select data-ore></select></label>
         <div class="ore-info">
           <span class="ore-icon" data-ore-icon aria-hidden="true"></span>
@@ -512,7 +553,7 @@ function mountNightCampHelper() {
         <small data-known-spots>ยังไม่มีจุดแร่ที่จำไว้</small>
         <button type="button" data-clear-spots hidden>ลบจุดแร่ที่จำไว้</button>
       </section>
-      <section data-quest-settings hidden>
+      <section data-quest-settings hidden style="overflow-y:auto;flex:1 1 auto;min-height:0">
         <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
       </section>
       </div>
@@ -559,7 +600,6 @@ function mountNightCampHelper() {
               </div>
             </div>
           </div>
-        </div>
         </div>
         <p data-loot-empty>ยังไม่ได้รับรูน การ์ด หรือ Random box ระหว่างฟาร์ม</p>
         <ul class="farm-history farm-loot" data-loot-list hidden></ul>
@@ -1198,6 +1238,27 @@ function mountNightCampHelper() {
       oreIcon.style.backgroundPosition = 'center';
       oreDetails.textContent = floorLevel ? 'ชั้นนี้ต้อง Mining Lv ' + floorLevel + '+ · ' : '';
     }
+  }
+
+  const farmTabButtons = [...root.querySelectorAll('[data-farm-tab]')];
+  const farmTabPanels = [...root.querySelectorAll('[data-farm-tab-panel]')];
+  const farmScrollBody = root.querySelector('.farm-scroll-body');
+  let activeFarmTab = 'map';
+  function setFarmTab(tabName) {
+    activeFarmTab = tabName;
+    for (const btn of farmTabButtons) {
+      const isSelected = btn.dataset.farmTab === tabName;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-selected', String(isSelected));
+    }
+    for (const panel of farmTabPanels) {
+      panel.hidden = panel.dataset.farmTabPanel !== tabName;
+    }
+    if (tabName !== 'map') setMapMenu(false);
+    if (farmScrollBody) farmScrollBody.scrollTop = 0;
+  }
+  for (const btn of farmTabButtons) {
+    btn.addEventListener('click', () => setFarmTab(btn.dataset.farmTab));
   }
 
   function updateMode() {
@@ -4200,6 +4261,7 @@ function mountNightCampHelper() {
     for (const input of sellGearInputs) input.disabled = true;
     keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = true;
     restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = true;
+    for (const btn of farmTabButtons) btn.disabled = true;
     saveFarmSpotButton.disabled = clearFarmSpotButton.disabled = true;
     setMapMenu(false);
     const { signal } = controller;
@@ -4257,6 +4319,7 @@ function mountNightCampHelper() {
       for (const input of sellGearInputs) input.disabled = false;
       keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = false;
       restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = false;
+      for (const btn of farmTabButtons) btn.disabled = false;
       saveFarmSpotButton.disabled = clearFarmSpotButton.disabled = false;
       if (farmDestination) {
         const stoppedByHelper = !signal.aborted || Boolean(licenseStop);
