@@ -194,6 +194,8 @@ function mountNightCampHelper() {
   let lastStatusMessage = '';
   let lastStatusChangeAt = performance.now();
   let watchdogAlerted = false;
+  let activeCharacterName = '';
+  class ReconnectRequested extends Error {}
   let preferences = {};
   try {
     preferences = JSON.parse(localStorage.getItem(preferencesKey)) || {};
@@ -238,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.14';
+  const version = '1.0.15';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -251,16 +253,32 @@ function mountNightCampHelper() {
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; max-width: 72px; max-height: 58px; width: auto; height: auto; object-fit: contain; pointer-events: none }
-      .settings { width: 214px; max-width: calc(100vw - 34px); max-height: min(460px, calc(100vh - 110px));
-        overflow-y: auto; overscroll-behavior: contain; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
-        padding: 6px 8px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12px }
+      .settings { display: flex; flex-direction: column; width: 222px; max-width: calc(100vw - 34px); max-height: min(460px, calc(100vh - 110px));
+        overflow: hidden; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
+        background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12px }
+      .settings-fixed { flex: none; padding: 6px 8px 5px; background: #172841; border-bottom: 1px solid #2f456a; z-index: 2 }
+      .settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 6px }
       .settings [hidden], dialog [hidden] { display: none }
       header { display: flex; flex-direction: column; gap: 2px; color: #ffda82; font-weight: 700 }
       .header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px }
-      .header-title { flex: 1; min-width: 74px; line-height: 1.25; word-break: keep-all }
+      .header-title { flex: 1; min-width: 72px; line-height: 1.2; word-break: keep-all }
       .header-version { display: block; margin-top: 2px; font-size: 11px; color: #bed0e8; font-weight: 600 }
-      .header-right { display: flex; align-items: center; gap: 4px; flex: none }
-      .header-sub { display: flex; justify-content: flex-end }
+      .header-right { display: flex; flex-direction: column; align-items: stretch; gap: 3px; flex: none; min-width: 118px }
+      .header-badges { display: flex; align-items: center; justify-content: flex-end; gap: 4px }
+      .header-start-btn { width: 100%; margin: 0 !important; padding: 4px 8px !important; font-size: 12px;
+        line-height: 1.2; border-radius: 5px; background: #ffcc55; color: #14233a; font-weight: 800;
+        box-shadow: 0 1px 3px #0005 }
+      .header-start-btn.running { background: #ef5350; color: #fff }
+      .header-start-btn:disabled { opacity: .6; cursor: default }
+      .status-timer-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px }
+      .header-status { flex: 1; min-width: 0; margin: 0; font-size: 11px; line-height: 1.3; color: #9fd3ff; font-weight: 600;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+      .header-sub { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 16px }
+      .key-tier-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+        font-size: 10px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+        border: 1px solid #4e89c9; background: #162e4d; color: #9fd3ff }
+      .key-tier-badge.permanent { border-color: #3ca36a; background: #123b27; color: #8ff5b5 }
+      .key-tier-badge.expired { border-color: #b85656; background: #3b171b; color: #ff9b9b }
       .hotkey-hint { color: #bed0e8; font-size: 10px; font-weight: 400; white-space: nowrap }
       button.header-history-btn { width: auto; margin: 0; padding: 2px 7px; font-size: 10.5px; line-height: 1.25;
         border-radius: 5px; background: #283f60; color: #f4f6fc; border: 1px solid #61749a; font-weight: 700 }
@@ -276,7 +294,7 @@ function mountNightCampHelper() {
       button.license-pill-btn { width: auto; flex: none; margin: 0; padding: 2px 7px; font-size: 10.5px;
         line-height: 1.25; border-radius: 4px; background: #ffcc55; color: #14233a; font-weight: 700 }
       .mode-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 3px }
-      .license-timer { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: #bed0e8; white-space: nowrap }
+      .license-timer { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 10.5px; color: #bed0e8; white-space: nowrap }
       .license-timer b { color: #8ff5b5; font-weight: 700 }
       .license-timer.expiring b { color: #ffd479 }
       .license-timer.expired b { color: #ff9b9b }
@@ -384,12 +402,23 @@ function mountNightCampHelper() {
         <span style="display:none;align-items:center;justify-content:center;gap:4px;color:#ffda82;font-weight:800;font-size:13px;letter-spacing:.3px">🔥 NC</span>
       </summary>
       <div class="settings">
-      <header><div class="header-top"><div class="header-title"><span>Night Camp Helper</span> <small class="header-version">v${version}</small></div><div class="header-right"><span class="bot-badge" data-bot-badge title="กดปุ่ม F2 เพื่อเริ่มหรือหยุดบอท">F2 · พร้อมเริ่ม</span><button type="button" class="header-history-btn" data-history-open>ประวัติ</button></div></div><div class="header-sub"><span class="hotkey-hint">กด F2 เพื่อเริ่ม / หยุดบอท</span></div></header>
-      <div class="license-bar"><span class="license-status missing" data-license-info>ยังไม่ได้ใส่ Key</span><button type="button" class="license-pill-btn" data-license-open>เปิดใช้คีย์</button></div>
-      <div data-license-controls inert>
+      <div class="settings-fixed">
+        <header>
+          <div class="header-top">
+            <div class="header-title"><span>Night Camp Helper</span> <small class="header-version">v${version}</small></div>
+            <div class="header-right">
+              <div class="header-badges"><span class="bot-badge" data-bot-badge title="กดปุ่ม F2 เพื่อเริ่มหรือหยุดบอท">F2 · พร้อมเริ่ม</span><button type="button" class="header-history-btn" data-history-open>ประวัติ</button></div>
+              <button type="button" class="header-start-btn" data-start>เริ่ม</button>
+            </div>
+          </div>
+          <div class="header-sub"><span class="key-tier-badge" data-key-tier hidden></span><span class="hotkey-hint">กด F2 เพื่อเริ่ม / หยุดบอท</span></div>
+        </header>
+        <div class="license-bar"><span class="license-status missing" data-license-info>ยังไม่ได้ใส่ Key</span><button type="button" class="license-pill-btn" data-license-open>เปิดใช้คีย์</button></div>
+        <div class="status-timer-row"><p class="header-status" role="status">พร้อม</p><span class="license-timer" data-license-timer hidden>🕒 <b></b></span></div>
+      </div>
+      <div class="settings-scroll" data-license-controls inert>
       <div class="mode-row">
         <span>โหมด</span>
-        <span class="license-timer" data-license-timer hidden>🕒 <b></b></span>
       </div>
       <select data-mode aria-label="โหมด">
         <option value="farm">ฟาร์มมอนสเตอร์</option>
@@ -486,8 +515,6 @@ function mountNightCampHelper() {
       <section data-quest-settings hidden>
         <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
       </section>
-      <button type="button" data-start>เริ่ม</button>
-      <p role="status">พร้อม</p>
       </div>
       </div>
     </details>
@@ -592,6 +619,7 @@ function mountNightCampHelper() {
   const licenseControls = root.querySelector('[data-license-controls]');
   const licenseOpen = root.querySelector('[data-license-open]');
   const licenseInfo = root.querySelector('[data-license-info]');
+  const keyTierBadge = root.querySelector('[data-key-tier]');
   const licenseTimer = root.querySelector('[data-license-timer]');
   const licenseTimerValue = licenseTimer?.querySelector('b');
   let activeDeadline = null;
@@ -1014,6 +1042,12 @@ function mountNightCampHelper() {
   function closeLicenseModal() {
     if (licenseDialog.open) licenseDialog.close();
     licenseFrame.removeAttribute('src');
+    if (nightCampLicense.allowed?.()) {
+      const displayText = buildLicenseDisplayText();
+      licenseInfo.textContent = displayText;
+      licenseInfo.title = displayText;
+      renderKeyTierBadge(true);
+    }
   }
 
   licenseOpen.addEventListener('click', () => {
@@ -1045,6 +1079,9 @@ function mountNightCampHelper() {
     const extensionOrigin = new URL(chrome.runtime.getURL('')).origin;
     if (event.origin !== extensionOrigin || event.source !== licenseFrame.contentWindow) return;
     const data = event.data;
+    if (typeof data?.key === 'string' && /^NC-/i.test(data.key.trim())) {
+      try { localStorage.setItem('nightcamp-active-key-cache', data.key.trim()); } catch {}
+    }
     if (data === 'nightcamp-license:close' || data?.type === 'nightcamp-license:close' || data?.action === 'close' || data?.type === 'nightcamp:close-license-dialog') {
       closeLicenseModal();
     }
@@ -1642,6 +1679,7 @@ function mountNightCampHelper() {
       watchdogAlerted = false;
     }
     status.textContent = message;
+    status.title = message;
     title.textContent = run ? 'Night Camp · ทำงานอยู่' : 'Night Camp Helper';
     updateBotBadge(Boolean(run));
     if (trackingFarm) recordFarmEvent(message);
@@ -1702,7 +1740,107 @@ function mountNightCampHelper() {
     });
   }
 
-  function checkAlive() {
+  function readActiveCharacterName() {
+    const candidates = [
+      '#sq [data-f="cname"]',
+      '#sq [data-f="charName"]',
+      '#sq [data-f="name"]'
+    ];
+    for (const sel of candidates) {
+      const text = visible(sel)?.textContent?.trim();
+      if (text && text.length <= 40) return text;
+    }
+    return '';
+  }
+
+  function characterSelectPlayButton() {
+    if (hudAuto() || weight() !== null) return null;
+    const buttons = [...document.querySelectorAll('button')].filter(isShown);
+    return buttons.find(btn => /^Play$/i.test((btn.innerText || btn.textContent || '').trim())) || null;
+  }
+
+  function hasIdleKickBanner() {
+    const text = document.body?.innerText || '';
+    return /stood idle in the camp for over \d+ minutes|pick your hero to enter again/i.test(text);
+  }
+
+  function hasCharacterSelectLobby() {
+    if (characterSelectPlayButton()) return true;
+    if (hudAuto() || weight() !== null) return false;
+    const text = document.body?.innerText || '';
+    return hasIdleKickBanner() ||
+      (/\bLog Out\b/i.test(text) && /\bCH\b/i.test(text) &&
+        (/\bCharacter\s+\d+\s*\/\s*\d+\b/i.test(text) || /\bCreate Character\b/i.test(text)));
+  }
+
+  function hasDisconnectBlock() {
+    const text = document.body?.innerText || '';
+    return /Connection lost,\s*reconnecting|Entry is closed for now|server maintenance/i.test(text);
+  }
+
+  function selectExpectedCharacterIfNeeded(expectedName) {
+    if (!expectedName) return;
+    const targetNorm = expectedName.trim().toLowerCase();
+    const cards = [...document.querySelectorAll('button, [role="button"], [class*="char"], [class*="slot"], div')].filter(isShown);
+    const match = cards.find(el => {
+      if (el.children.length > 6) return false;
+      const lines = (el.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
+      return lines.some(line => line.toLowerCase() === targetNorm);
+    });
+    if (match && typeof match.click === 'function') {
+      match.click();
+    }
+  }
+
+  async function reconnectFromCharacterSelect(signal) {
+    startedAuto = false;
+    walkingToDestination = false;
+    let nextPlayAt = 0;
+    const startedAt = performance.now();
+    const maxWaitMs = 180000;
+    const idleNotice = hasIdleKickBanner();
+
+    say(idleNotice
+      ? 'ถูกเตะออกเพราะยืนนิ่งเกิน 15 นาที · กำลังกดกลับเข้าเกม'
+      : 'หลุดไปหน้าเลือกตัวละคร · กำลังรอเชื่อมต่อและเข้าเกมใหม่');
+    while (!signal.aborted && performance.now() - startedAt < maxWaitMs) {
+      checkRunning(signal);
+      if (!hasCharacterSelectLobby() && hudAuto() && weight() !== null &&
+          Boolean(currentZone() || farmSpotGame('read')?.map)) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        say('กลับเข้าเกมแล้ว · กำลังเริ่มทำงานต่อ');
+        return;
+      }
+
+      const now = performance.now();
+      if (!hasDisconnectBlock() && now >= nextPlayAt) {
+        selectExpectedCharacterIfNeeded(activeCharacterName);
+        const playBtn = characterSelectPlayButton();
+        if (playBtn && !playBtn.disabled && playBtn.getAttribute('aria-disabled') !== 'true') {
+          playBtn.click();
+          nextPlayAt = now + 5000;
+          say('กำลังกด Play เพื่อกลับเข้าเกม...');
+        } else {
+          const canvas = visible('canvas#view');
+          if (canvas) {
+            canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+            nextPlayAt = now + 5000;
+          }
+        }
+      } else if (hasDisconnectBlock()) {
+        say('การเชื่อมต่อยังไม่พร้อม · กำลังรอเชื่อมต่อใหม่');
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 400));
+    }
+
+    throw new Error('เข้าเกมจากหน้าเลือกตัวละครไม่สำเร็จ · กรุณาตรวจการเชื่อมต่อ');
+  }
+
+  function checkAlive(signal) {
+    if (signal && run?.signal === signal && hasCharacterSelectLobby()) {
+      throw new ReconnectRequested('หลุดไปหน้าเลือกตัวละคร');
+    }
     if (returnToCamp()) throw new CharacterDown('ตัวละครล้ม');
   }
 
@@ -1716,7 +1854,7 @@ function mountNightCampHelper() {
     do {
       checkRunning(signal);
       if (run?.signal === signal && modeSelect.value === 'farm') dismissFarmReport(signal);
-      if (!recovering) checkAlive();
+      if (!recovering) checkAlive(signal);
       onPoll?.();
       const result = read();
       if (result) return result;
@@ -3228,8 +3366,9 @@ function mountNightCampHelper() {
     let reopenAutoPanel = false;
     let nextTravelPotionAt = 0;
     const checkFarmNeeds = () => {
+      if (run?.signal === signal && hasCharacterSelectLobby()) throw new ReconnectRequested('หลุดไปหน้าเลือกตัวละคร');
       if (healthRatio({ hudOnly: true }) === 0) throw new CharacterDown('ตัวละครล้ม');
-      checkAlive();
+      checkAlive(signal);
       salePending ||= shouldSell && ((weight() ?? 0) >= sellThresholdRatio() || Boolean(weightPrompt()));
       const campRoutineOn = campRoutineToggle.checked;
       const shortage = potionShortage();
@@ -3381,6 +3520,10 @@ function mountNightCampHelper() {
         }
       } catch (error) {
         if (signal.aborted) throw error;
+        if (error instanceof ReconnectRequested) {
+          await reconnectFromCharacterSelect(signal);
+          continue;
+        }
         if (error instanceof CampRoutineRequested) {
           const result = await serviceCamp();
           if (result?.stop) return result.stop;
@@ -3588,7 +3731,12 @@ function mountNightCampHelper() {
       try {
         return await runStoryQuestSteps(signal);
       } catch (error) {
-        if (!(error instanceof CharacterDown) || signal.aborted) throw error;
+        if (signal.aborted) throw error;
+        if (error instanceof ReconnectRequested) {
+          await reconnectFromCharacterSelect(signal);
+          continue;
+        }
+        if (!(error instanceof CharacterDown)) throw error;
         await respawn(signal, 'กำลังกลับไปทำเควสเดิม');
       }
     }
@@ -3890,7 +4038,23 @@ function mountNightCampHelper() {
   }
 
   async function mine(signal, shouldSell) {
-    checkAlive();
+    while (!signal.aborted) {
+      try {
+        return await runMineSession(signal, shouldSell);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        if (error instanceof ReconnectRequested) {
+          await reconnectFromCharacterSelect(signal);
+          continue;
+        }
+        throw error;
+      }
+    }
+    return 'หยุดแล้ว';
+  }
+
+  async function runMineSession(signal, shouldSell) {
+    checkAlive(signal);
     const initialWeight = weight();
     if (initialWeight === null || !hudAuto()) throw new Error('กรุณาเข้าเล่นด้วยตัวละครก่อน');
     if (autoOn()) throw new Error('ปิด AUTO ของเกมก่อนเริ่มขุดแร่');
@@ -3944,7 +4108,7 @@ function mountNightCampHelper() {
         canvas, signal, say, weight, types, samples: oreSamples, oreCatalog: ores,
         zone: spotZone, onSpot: () => showKnownSpots(spotZone()),
         check() {
-          checkAlive();
+          checkAlive(signal);
           if (!hudAuto()) throw new Error('หยุดขุดเพราะหน้าจอเกมเปลี่ยน');
           if (mapWindow() || shopWindow() || channelWindow() || lifeWindow() || autoOn()) {
             throw new Error('หยุดขุด กรุณาปิดหน้าต่างเกมและกลับไปที่สายแร่');
@@ -4015,6 +4179,7 @@ function mountNightCampHelper() {
     const controller = new AbortController();
     run = controller;
     licenseStop = null;
+    activeCharacterName = readActiveCharacterName() || activeCharacterName;
     trackingFarm = Boolean(farmDestination);
     resetSessionStats();
     if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
@@ -4025,6 +4190,7 @@ function mountNightCampHelper() {
   async function runHelper(controller, action, farmDestination) {
     startButton.blur();
     startButton.textContent = 'หยุด';
+    startButton.classList.add('running');
     updateBotBadge(true);
     loadButton.disabled = true;
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
@@ -4083,6 +4249,7 @@ function mountNightCampHelper() {
       title.textContent = 'Night Camp Helper';
       updateBotBadge(false);
       startButton.textContent = 'เริ่ม';
+      startButton.classList.remove('running');
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
         warpToggle.disabled = hopToggle.disabled = recordButton.disabled = clearSpotsButton.disabled = false;
       loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =
@@ -4225,40 +4392,121 @@ function mountNightCampHelper() {
 
   setTimeout(() => { void checkRemoteVersion(); }, 1500);
 
+  function maskKeyText(raw) {
+    const clean = String(raw || '').trim().toUpperCase();
+    if (!clean) return '';
+    const parts = clean.split('-');
+    if (parts.length >= 4) {
+      parts[parts.length - 1] = 'X'.repeat(parts[parts.length - 1].length || 4);
+      return parts.join('-');
+    }
+    return clean.length > 4 ? clean.slice(0, -4) + 'XXXX' : clean;
+  }
+
+  function findStoredLicenseKey() {
+    const direct = typeof nightCampLicense.key === 'function' ? nightCampLicense.key()
+      : typeof nightCampLicense.currentKey === 'function' ? nightCampLicense.currentKey()
+      : typeof nightCampLicense.getKey === 'function' ? nightCampLicense.getKey()
+      : (nightCampLicense.key || nightCampLicense.currentKey || nightCampLicense.code || '');
+    if (direct && typeof direct === 'string') return direct;
+
+    try {
+      for (const store of [localStorage, sessionStorage]) {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (!k || !/nightcamp|license|key/i.test(k)) continue;
+          const val = store.getItem(k) || '';
+          const m = val.match(/\bNC-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}\b/i);
+          if (m) return m[0];
+        }
+      }
+    } catch {}
+    return '';
+  }
+
+  function resolveLicenseTierLabel(info = null) {
+    const effectiveInfo = info ?? (nightCampLicense.allowed?.() ? nightCampLicense.expiry?.() : null);
+    const isPermanent = Boolean(effectiveInfo?.permanent) ||
+      (!effectiveInfo && !Number.isFinite(activeDeadline) && activePermanent);
+    return isPermanent ? 'คีย์ถาวร' : 'คีย์ปกติ';
+  }
+
+  function renderKeyTierBadge(active, code, info = null) {
+    if (!keyTierBadge) return;
+    keyTierBadge.classList.remove('permanent', 'expired');
+    if (active) {
+      const label = resolveLicenseTierLabel(info);
+      keyTierBadge.hidden = false;
+      keyTierBadge.textContent = label;
+      if (label === 'คีย์ถาวร') keyTierBadge.classList.add('permanent');
+      return;
+    }
+    if (code === 'expired') {
+      keyTierBadge.hidden = false;
+      keyTierBadge.classList.add('expired');
+      keyTierBadge.textContent = 'คีย์หมดอายุ';
+      return;
+    }
+    keyTierBadge.hidden = true;
+    keyTierBadge.textContent = '';
+  }
+
+  function buildLicenseDisplayText(info = null) {
+    const maskedKey = maskKeyText(findStoredLicenseKey());
+    return maskedKey || resolveLicenseTierLabel(info);
+  }
+
+  function activeKeyLabel() {
+    const found = findStoredLicenseKey();
+    return maskKeyText(found) || 'Key ปกติ';
+  }
+
   return (active, code) => {
     licenseControls.inert = !active;
+    startButton.disabled = !active;
     licenseOpen.textContent = active ? 'เปลี่ยนคีย์' : 'เปิดใช้คีย์';
     const info = active ? nightCampLicense.expiry?.() : null;
     licenseInfo.classList.remove('ok', 'expiring', 'expired', 'missing');
     if (active) {
-      if (!info || info.permanent) {
+      const isPermanent = Boolean(info?.permanent) || (!info && !Number.isFinite(info?.deadline));
+      if (isPermanent) {
         activePermanent = true;
         activeDeadline = null;
-        licenseInfo.classList.add('ok');
-        licenseInfo.textContent = 'Key ถาวร';
       } else if (Number.isFinite(info.deadline) && info.deadline > 0) {
         activePermanent = false;
         activeDeadline = info.deadline;
-        const remText = formatRemainingLicense(info.deadline);
-        const daysLeft = (info.deadline - Date.now()) / 86400000;
-        licenseInfo.classList.add(daysLeft <= 2 ? 'expiring' : 'ok');
-        licenseInfo.textContent = `Key ปกติ · ${remText}`;
       } else {
         activePermanent = true;
         activeDeadline = null;
-        licenseInfo.classList.add('ok');
-        licenseInfo.textContent = 'Key ปกติ';
       }
+      const displayText = buildLicenseDisplayText(info);
+      if (isPermanent) {
+        licenseInfo.classList.add('ok');
+        licenseInfo.textContent = displayText;
+        licenseInfo.title = displayText;
+      } else if (Number.isFinite(info.deadline) && info.deadline > 0) {
+        const daysLeft = (info.deadline - Date.now()) / 86400000;
+        licenseInfo.classList.add(daysLeft <= 2 ? 'expiring' : 'ok');
+        licenseInfo.textContent = displayText;
+        licenseInfo.title = `${displayText} · ${formatRemainingLicense(info.deadline)}`;
+      } else {
+        licenseInfo.classList.add('ok');
+        licenseInfo.textContent = displayText;
+        licenseInfo.title = displayText;
+      }
+      renderKeyTierBadge(true, code, info);
     } else if (code === 'expired') {
       activePermanent = false;
       activeDeadline = 0;
       licenseInfo.classList.add('expired');
       licenseInfo.textContent = 'Key หมดอายุ (0 วัน)';
+      renderKeyTierBadge(false, code, info);
     } else {
       activePermanent = false;
       activeDeadline = null;
       licenseInfo.classList.add('missing');
       licenseInfo.textContent = 'ยังไม่ได้ใส่ Key';
+      renderKeyTierBadge(false, code, info);
     }
     renderLicenseTimer();
     if (active) {

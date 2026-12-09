@@ -6,6 +6,7 @@ globalThis.nightCampLicense = (() => {
   let deadline = 0;
   let deadlineCode;
   let kind;
+  let currentKey = '';
   let deadlineTimer;
   let pollTimer;
   let updateControls;
@@ -43,17 +44,20 @@ globalThis.nightCampLicense = (() => {
     stopTimers();
   }
 
-  function applyState(active, code, nextDeadline, nextKind, nextDeadlineCode, forceNotify = false) {
+  function applyState(active, code, nextDeadline, nextKind, nextDeadlineCode, forceNotify = false, nextKey = '') {
     const prevDeadline = deadline;
     const prevKind = kind;
+    const prevKey = currentKey;
     deadline = Number.isFinite(nextDeadline) ? nextDeadline : 0;
     deadlineCode = nextDeadlineCode;
     kind = nextKind;
+    currentKey = active ? String(nextKey || currentKey || '').trim() : '';
 
     const changed =
       active !== unlocked ||
       deadline !== prevDeadline ||
       kind !== prevKind ||
+      currentKey !== prevKey ||
       forceNotify;
 
     unlocked = active;
@@ -92,6 +96,7 @@ globalThis.nightCampLicense = (() => {
       : (Number.isFinite(result.expires) ? result.expires * 1000 : 0);
     const nextDeadlineCode = result.deadlineCode;
     const nextKind = result.kind;
+    const nextKey = typeof result.key === 'string' ? result.key.trim() : '';
     const active = result.active === true && nextDeadline > now();
     applyState(
       active,
@@ -99,14 +104,16 @@ globalThis.nightCampLicense = (() => {
       nextDeadline,
       nextKind,
       nextDeadlineCode,
-      forceNotify
+      forceNotify,
+      nextKey
     );
     if (active && isContextValid()) checkDeadline();
   }
 
   return {
     allowed,
-    expiry() { return { active: unlocked, deadline, permanent: kind === 'permanent' }; },
+    key() { return currentKey; },
+    expiry() { return { active: unlocked, deadline, permanent: kind === 'permanent', key: currentKey }; },
     watch(callback) {
       updateControls = callback;
       async function poll() {

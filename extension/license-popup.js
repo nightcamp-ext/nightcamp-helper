@@ -123,9 +123,7 @@ async function send(type, values = {}) {
     }
 
     const code = result?.code || (result?.timedOut ? 'network_error' : 'invalid_key');
-    const httpPart = result?.httpStatus ? ` HTTP ${result.httpStatus}` : ' no-http';
-    const baseErr = messages[code] || messages.invalid_key;
-    const errText = `${baseErr} [${code}${httpPart}]`;
+    const errText = messages[code] || messages.invalid_key;
     openChangeForm(errText);
     showInvalidAlert(errText);
     return;
