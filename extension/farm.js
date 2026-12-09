@@ -4382,7 +4382,7 @@ function mountNightCampHelper() {
   }
 
   // --- Auto Update Popup (GitHub version.json check) ---
-  const remoteVersionUrl = 'https://raw.githubusercontent.com/nightcamp-ext/nightcamp-helper/main/extension/version.json';
+  const remoteVersionUrl = 'https://drive.google.com/uc?export=download&id=1O4_VYyZmYAIflXCmoBUUsSwDrBAeydfo';
   const skippedUpdateKey = 'nightcamp-farm-helper-skipped-version';
   let skippedSessionVersion = '';
   try { localStorage.removeItem(skippedUpdateKey); } catch {}
