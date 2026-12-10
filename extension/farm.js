@@ -240,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.17';
+  const version = '1.0.16';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -512,7 +512,7 @@ function mountNightCampHelper() {
         <div class="farm-tab-panel" data-farm-tab-panel="heal" hidden>
           <div class="group">
             <div class="group-title">ยา &amp; ซ่อม</div>
-            <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
+            <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="90">90</option><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
             <label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP เหลือ 50%</label>
             <label class="restock-toggle"><input type="checkbox" data-restock> วาร์ปกลับค่ายเติมยาอัตโนมัติ</label>
             <div class="utility-row">
@@ -818,7 +818,7 @@ function mountNightCampHelper() {
   watchdogToggle.checked = preferences.watchdog === true;
   watchdogMinSelect.value = [3, 5, 10].includes(preferences.watchdogMin) ? String(preferences.watchdogMin) : '5';
   autoRepairToggle.checked = preferences.autoRepair === true;
-  repairThresholdSelect.value = [10, 15, 20].includes(preferences.repairThreshold) ? String(preferences.repairThreshold) : '20';
+  repairThresholdSelect.value = [10, 15, 20, 90].includes(preferences.repairThreshold) ? String(preferences.repairThreshold) : '20';
   campRoutineToggle.checked = preferences.campRoutine === true;
   travelHealToggle.checked = preferences.travelHeal === true;
   autoRestartToggle.checked = preferences.autoRestart === true;
@@ -2862,11 +2862,11 @@ function mountNightCampHelper() {
     const campZoneRe = /^(Forest Camp|Campfire Yard|Market Square|Guild Yard|Training Yard|Meeting Yard|Stargazing Hill|ค่ายกลางป่า|ลานตลาด|ลานกองไฟ)/i;
     const atCamp = () => {
       const z = currentZone() || '';
-      if (campZoneRe.test(z)) return true;
+      if (campZoneRe.test(z) || /camp/i.test(z)) return true;
       const area = mapArea(mapWindow()) || '';
-      if (campZoneRe.test(area) || mapMatches(area, 'Forest Camp')) return true;
+      if (campZoneRe.test(area) || mapMatches(area, 'Forest Camp') || /camp/i.test(area)) return true;
       const posMap = farmSpotGame('read')?.map;
-      if (posMap === 'camp' || posMap === 'forestcamp' || posMap === 'campfire_yard') return true;
+      if (posMap === 'camp' || posMap === 'forestcamp' || posMap === 'campfire_yard' || (typeof posMap === 'string' && posMap.includes('camp'))) return true;
       return false;
     };
     if (atCamp()) {
@@ -2883,20 +2883,30 @@ function mountNightCampHelper() {
 
     if (!stillRequested()) return false;
     pressWarp(signal, warp, 'กดวาร์ป Forest Camp ไม่ได้');
-    await verifyGameAction(signal, runStep, atCamp, 10000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
+    await verifyGameAction(signal, runStep, atCamp, 18000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
     walkingToDestination = false;
     await dismissFarmMap(signal);
     return true;
   }
 
   function weaponRepairWarning() {
-    return [...document.querySelectorAll('button')].some(button => {
+    const threshold = Number(repairThresholdSelect.value) || 20;
+    const hitRepairButton = [...document.querySelectorAll('button')].some(button => {
       if (button.innerText.trim() !== 'Repair' || !button.getClientRects().length ||
           getComputedStyle(button).visibility !== 'visible') return false;
       const warning = button.parentElement?.parentElement?.innerText || '';
-      const match = warning.match(/\bWeapon durability\s+(\d{1,3})\s*%/i);
-      return Boolean(match && Number(match[1]) <= Number(repairThresholdSelect.value));
+      const match = warning.match(/\b(?:Weapon\s+)?durability\s+(\d{1,3})\s*%/i);
+      if (match) return Number(match[1]) <= threshold;
+      return threshold >= 90;
     });
+    if (hitRepairButton) return true;
+    if (threshold >= 90) {
+      const durEl = visible('#sq [data-f*="dur"], #sq [data-a*="repair"], #sq [data-f="hpt"]')?.parentElement;
+      const text = durEl?.innerText || '';
+      const pctMatch = text.match(/(?:durability|ความทนทาน)[^\d]{0,12}(\d{1,3})\s*%/i);
+      if (pctMatch && Number(pctMatch[1]) < 90) return true;
+    }
+    return false;
   }
 
   const craftControl = selector => {
@@ -3402,12 +3412,9 @@ function mountNightCampHelper() {
       return { ...potion, key, price };
     });
     if (shouldSell) {
-      if (shopCartMatches([])) {
-        await sellMaterials(signal, runStep, { forPurchase: true });
-        await openPotionCart(signal, runStep);
-      } else {
-        cartAlreadyPrepared(order);
-      }
+      cartAlreadyPrepared(order);
+      await sellMaterials(signal, runStep, { forPurchase: true });
+      await openPotionCart(signal, runStep);
     }
     const prepared = cartAlreadyPrepared(order);
     const totalCost = order.reduce((sum, potion) => sum + potion.price * potion.quantity, 0);
@@ -3443,16 +3450,6 @@ function mountNightCampHelper() {
     const potionShortage = () => {
       const empty = farmPotions.filter((_, index) => {
         if (potionSkipped(index)) return false;
-        if (restockEnabled) {
-          const cfg = (buyingPotions ? purchaseSettings : restockSettings)[index];
-          if (cfg && cfg.size !== 'off') {
-            const liveStock = potionStock({ index, size: cfg.size });
-            if (Number.isSafeInteger(liveStock)) {
-              counts[index].text = liveStock.toLocaleString('en-US');
-              return liveStock === 0;
-            }
-          }
-        }
         const entry = counts[index];
         const badge = visible(`#sq button[data-a="pot${index + 1}"] [data-f="n"]`);
         if (badge) entry.badge = badge;
@@ -4387,13 +4384,16 @@ function mountNightCampHelper() {
       }
       const hitStuckStopAuto = !signal.aborted && !licenseStop && !userStopped && !changingToShop &&
         /เกมยังไม่หยุด AUTO/i.test(outcome || '');
-      if (hitStuckStopAuto && autoRestartToggle.checked && nightCampLicense.allowed?.()) {
+      const hitCampConfirmFail = !signal.aborted && !licenseStop && !userStopped && !changingToShop &&
+        /ยังยืนยันว่ากลับถึงค่ายไม่ได้/i.test(outcome || '');
+      if ((hitStuckStopAuto || hitCampConfirmFail) && autoRestartToggle.checked && nightCampLicense.allowed?.()) {
         const now = Date.now();
         if (now - lastAutoStopRestartAt > 60000) autoStopRestartCount = 0;
         if (autoStopRestartCount < 3) {
           autoStopRestartCount++;
           lastAutoStopRestartAt = now;
-          recordFarmEvent(`เกมค้างสถานะ AUTO · สั่งเริ่มทำงานใหม่อัตโนมัติ (${autoStopRestartCount}/3)`);
+          const reasonLabel = hitCampConfirmFail ? 'ยืนยันกลับค่ายไม่ได้' : 'เกมค้างสถานะ AUTO';
+          recordFarmEvent(`${reasonLabel} · สั่งเริ่มรอบบอทใหม่อัตโนมัติ (${autoStopRestartCount}/3)`);
           setTimeout(() => {
             if (!run && !shopTripPending && !scanning && !recording && nightCampLicense.allowed?.()) {
               startButton.click();
