@@ -3003,9 +3003,15 @@ function mountNightCampHelper() {
     if (Number.isSafeInteger(stock) && stock >= 0) return stock;
     const { index, size } = potion;
     const slot = visible(`#sq button[data-a="pot${index + 1}"]`);
-    const entry = slot?.getAttribute('title')?.split('·').find(text =>
+    const title = slot?.getAttribute('title');
+    const entry = title?.split('·').find(text =>
       text.trim().startsWith(`${potionColors[index]} Potion ${size} `));
-    return readNumber(entry?.trim().split(/\s+/).at(-1));
+    const parsed = readNumber(entry?.trim().split(/\s+/).at(-1)?.replace(/^[×x]/i, ''));
+    if (parsed !== null) return parsed;
+    if (slot && !title) {
+      return readNumber(visible('[data-f="n"]', slot)?.textContent.trim());
+    }
+    return null;
   }
 
   function brewRow(panel, { index, size }) {
@@ -3467,6 +3473,17 @@ function mountNightCampHelper() {
     let recheckShopOnReturn = false;
     let reopenAutoPanel = false;
     let nextTravelPotionAt = 0;
+    const potionsNeedingRestock = ({ beforeSale = false } = {}) => {
+      if (!restockEnabled) return [];
+      const checkBeforeSale = beforeSale && !buyingPotions && !restockedForSale && minimumPotionsBeforeSale > 0;
+      const settings = buyingPotions ? purchaseSettings : restockSettings;
+      return settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
+        if (potion.size === 'off') return false;
+        const stock = potionStock(potion);
+        return stock !== null && (stock <= potion.threshold ||
+          (checkBeforeSale && stock < minimumPotionsBeforeSale));
+      });
+    };
     const checkFarmNeeds = () => {
       if (run?.signal === signal && hasCharacterSelectLobby()) throw new ReconnectRequested('หลุดไปหน้าเลือกตัวละคร');
       if (healthRatio({ hudOnly: true }) === 0) throw new CharacterDown('ตัวละครล้ม');
@@ -3475,14 +3492,7 @@ function mountNightCampHelper() {
       const campRoutineOn = campRoutineToggle.checked;
       const shortage = potionShortage();
       if (restockEnabled) {
-        const checkBeforeSale = !buyingPotions && salePending && !restockedForSale;
-        const settings = buyingPotions ? purchaseSettings : restockSettings;
-        const potions = settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
-          if (potion.size === 'off') return false;
-          const stock = potionStock(potion);
-          return stock !== null && (stock <= potion.threshold ||
-            (checkBeforeSale && stock < minimumPotionsBeforeSale));
-        });
+        const potions = potionsNeedingRestock({ beforeSale: salePending });
         if (potions.length) throw campRoutineOn ? new CampRoutineRequested() : new RestockRequested(potions, shortage);
       }
       if (shortage) throw new PotionsEmpty(shortage);
@@ -3514,13 +3524,11 @@ function mountNightCampHelper() {
     // Service everything at camp in order: repair → restock potions → sell leftover junk.
     async function campRoutine(signal, runStep) {
       await repairAtCamp(signal, runStep, healBeforeAuto);
+      if (sellEveryCampToggle.checked && !salePending) {
+        salePending = opportunisticSale = true;
+      }
       if (restockEnabled) {
-        const settings = buyingPotions ? purchaseSettings : restockSettings;
-        const potions = settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
-          if (potion.size === 'off') return false;
-          const stock = potionStock(potion);
-          return stock !== null && stock <= potion.threshold;
-        });
+        const potions = potionsNeedingRestock({ beforeSale: salePending });
         if (potions.length) {
           const result = buyingPotions
             ? await buyPotionsAtCamp(signal, { potions }, shouldSell, runStep)
@@ -3531,6 +3539,7 @@ function mountNightCampHelper() {
           } else if (result) {
             return result;
           }
+          if (!buyingPotions) restockedForSale = salePending;
         }
       }
       await sellMaterials(signal, runStep, { opportunistic: true, onTravelPoll: healBeforeAuto });
@@ -3590,6 +3599,8 @@ function mountNightCampHelper() {
         }
         if (salePending || (weight() ?? 0) >= sellThresholdRatio() || weightPrompt()) {
           if (!shouldSell && !opportunisticSale) throw new Error(`กระเป๋าถึง ${sellThresholdPercent()}% ระบบรอให้คุณจัดการของ`);
+          salePending = true;
+          checkFarmNeeds();
           await sellMaterials(signal, runStep, {
             warpBeforeSale: !opportunisticSale, opportunistic: opportunisticSale, onTravelPoll: healBeforeAuto
           });
