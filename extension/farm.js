@@ -240,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.16';
+  const version = '1.0.18';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -512,8 +512,8 @@ function mountNightCampHelper() {
         <div class="farm-tab-panel" data-farm-tab-panel="heal" hidden>
           <div class="group">
             <div class="group-title">ยา &amp; ซ่อม</div>
-            <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="90">90</option><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
-            <label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP เหลือ 50%</label>
+            <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
+            <div class="inline-threshold-row"><label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP</label> <select data-travel-heal-threshold><option value="50">50</option><option value="70">70</option></select><span>%</span></div>
             <label class="restock-toggle"><input type="checkbox" data-restock> วาร์ปกลับค่ายเติมยาอัตโนมัติ</label>
             <div class="utility-row">
               <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
@@ -763,6 +763,7 @@ function mountNightCampHelper() {
   const repairThresholdSelect = root.querySelector('[data-repair-threshold]');
   const campRoutineToggle = root.querySelector('[data-camp-routine]');
   const travelHealToggle = root.querySelector('[data-travel-heal]');
+  const travelHealThresholdSelect = root.querySelector('[data-travel-heal-threshold]');
   const autoRestartToggle = root.querySelector('[data-auto-restart]');
   const restockToggle = root.querySelector('[data-restock]');
   const restockEdit = root.querySelector('[data-restock-edit]');
@@ -818,9 +819,10 @@ function mountNightCampHelper() {
   watchdogToggle.checked = preferences.watchdog === true;
   watchdogMinSelect.value = [3, 5, 10].includes(preferences.watchdogMin) ? String(preferences.watchdogMin) : '5';
   autoRepairToggle.checked = preferences.autoRepair === true;
-  repairThresholdSelect.value = [10, 15, 20, 90].includes(preferences.repairThreshold) ? String(preferences.repairThreshold) : '20';
+  repairThresholdSelect.value = [10, 15, 20].includes(preferences.repairThreshold) ? String(preferences.repairThreshold) : '20';
   campRoutineToggle.checked = preferences.campRoutine === true;
   travelHealToggle.checked = preferences.travelHeal === true;
+  travelHealThresholdSelect.value = [50, 70].includes(preferences.travelHealThreshold) ? String(preferences.travelHealThreshold) : '50';
   autoRestartToggle.checked = preferences.autoRestart === true;
   restockToggle.checked = restockEnabled;
   restockEdit.hidden = !restockEnabled;
@@ -846,7 +848,7 @@ function mountNightCampHelper() {
         watchdog: watchdogToggle.checked, watchdogMin: Number(watchdogMinSelect.value),
         autoRepair: autoRepairToggle.checked,
         repairThreshold: Number(repairThresholdSelect.value), campRoutine: campRoutineToggle.checked,
-        travelHeal: travelHealToggle.checked, autoRestart: autoRestartToggle.checked,
+        travelHeal: travelHealToggle.checked, travelHealThreshold: Number(travelHealThresholdSelect.value), autoRestart: autoRestartToggle.checked,
         restockEnabled, restockMethod, restockSettings, purchaseSettings, minimumPotionsBeforeSale,
         mode: modeSelect.value, miningMaterials: miningMaterials.value, ore: oreSelect.value,
         mineMap: mineMapSelect.value, warp: warpToggle.checked, miningHop: hopToggle.checked, oreSamples,
@@ -970,6 +972,7 @@ function mountNightCampHelper() {
   repairThresholdSelect.addEventListener('change', saveSettings);
   campRoutineToggle.addEventListener('change', saveSettings);
   travelHealToggle.addEventListener('change', saveSettings);
+  travelHealThresholdSelect.addEventListener('change', saveSettings);
   autoRestartToggle.addEventListener('change', saveSettings);
   function showRestockMethod() {
     const buying = restockMethodSelect.value === 'buy';
@@ -2370,7 +2373,8 @@ function mountNightCampHelper() {
   function useTravelPotion(signal) {
     if (autoOn()) return false;
     const hp = healthRatio({ hudOnly: true });
-    if (!(hp > 0 && hp <= 0.5)) return false;
+    const threshold = (Number(travelHealThresholdSelect.value) || 50) / 100;
+    if (!(hp > 0 && hp <= threshold)) return false;
     const potion = visible('#sq button[data-a="pot1"]');
     if (!potion || potion.disabled || potion.getAttribute('aria-disabled') === 'true') return false;
     const count = visible('[data-f="n"]', potion)?.textContent.trim();
@@ -2891,22 +2895,13 @@ function mountNightCampHelper() {
 
   function weaponRepairWarning() {
     const threshold = Number(repairThresholdSelect.value) || 20;
-    const hitRepairButton = [...document.querySelectorAll('button')].some(button => {
+    return [...document.querySelectorAll('button')].some(button => {
       if (button.innerText.trim() !== 'Repair' || !button.getClientRects().length ||
           getComputedStyle(button).visibility !== 'visible') return false;
       const warning = button.parentElement?.parentElement?.innerText || '';
       const match = warning.match(/\b(?:Weapon\s+)?durability\s+(\d{1,3})\s*%/i);
-      if (match) return Number(match[1]) <= threshold;
-      return threshold >= 90;
+      return match ? Number(match[1]) <= threshold : false;
     });
-    if (hitRepairButton) return true;
-    if (threshold >= 90) {
-      const durEl = visible('#sq [data-f*="dur"], #sq [data-a*="repair"], #sq [data-f="hpt"]')?.parentElement;
-      const text = durEl?.innerText || '';
-      const pctMatch = text.match(/(?:durability|ความทนทาน)[^\d]{0,12}(\d{1,3})\s*%/i);
-      if (pctMatch && Number(pctMatch[1]) < 90) return true;
-    }
-    return false;
   }
 
   const craftControl = selector => {
@@ -4319,7 +4314,7 @@ function mountNightCampHelper() {
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
       warpToggle.disabled = hopToggle.disabled = recordButton.disabled = clearSpotsButton.disabled = true;
     mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled =
-      autoRepairToggle.disabled = travelHealToggle.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = true;
+      autoRepairToggle.disabled = travelHealToggle.disabled = travelHealThresholdSelect.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = true;
     for (const input of sellGearInputs) input.disabled = true;
     keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = true;
     restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = true;
@@ -4380,7 +4375,7 @@ function mountNightCampHelper() {
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
         warpToggle.disabled = hopToggle.disabled = recordButton.disabled = clearSpotsButton.disabled = false;
       loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =
-        farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = false;
+        farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = travelHealThresholdSelect.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = false;
       for (const input of sellGearInputs) input.disabled = false;
       keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = false;
       restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = false;
