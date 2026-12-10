@@ -1,4 +1,4 @@
-Night Camp Helper v1.0.8 (รองรับ License Key 1 เครื่องต่อ 1 คีย์)
+Night Camp Helper v1.0.17 (รองรับ License Key 1 เครื่องต่อ 1 คีย์)
 
 วิธีติดตั้ง
 1. แตกไฟล์ zip นี้ออกมาเป็นโฟลเดอร์ (จะได้โฟลเดอร์ NightCampExt และไฟล์ version.json)

@@ -1,6 +1,6 @@
 {
-  "version": "1.0.16",
-  "title": "อัปเดต Night Camp Helper v1.0.16",
+  "version": "1.0.17",
+  "title": "อัปเดต Night Camp Helper v1.0.17",
   "notes": "- ปรับโครงสร้างเมนูบอทและหน้าต่างคีย์\n- แก้ไขบอทเวลาหลุดให้คอนเน็กใหม่อัตโนมัติ\n- ปรับข้อความแจ้งเตือนคีย์และรหัสเครื่องให้ชัดเจนขึ้น",
-  "download_url": "https://github.com/nightcamp-ext/nightcamp-helper/releases/download/v1.0.16/NightCampExt-Standalone-v1.0.16.zip"
+  "download_url": "https://github.com/nightcamp-ext/nightcamp-helper/releases/download/v1.0.17/NightCampExt-Standalone-v1.0.17.zip"
 }

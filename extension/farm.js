@@ -240,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.16';
+  const version = '1.0.17';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -2442,8 +2442,35 @@ function mountNightCampHelper() {
   }
 
   function dismissFarmReport(signal) {
-    // Do not auto-close the farm report window when opened by the user.
-    return;
+    if (signal?.aborted) return;
+    const now = performance.now();
+    if (now < nextReportCloseAt) return;
+    const summaryHeading = [...document.querySelectorAll('h1, h2, h3, h4, div, span, b')]
+      .find(el => isShown(el) && /^(?:Last Night's Summary|สรุปการฟาร์ม)/i.test((el.innerText || '').trim()));
+    if (!summaryHeading) {
+      tryReportCross = false;
+      return;
+    }
+    const modal = summaryHeading.closest('[role="dialog"], .modal, .window, .panel, [class*="modal"], [class*="popup"], [class*="summary"]')
+      || summaryHeading.parentElement?.parentElement;
+    if (!modal) return;
+    nextReportCloseAt = now + 450;
+    const continueBtn = [...modal.querySelectorAll('button')]
+      .find(btn => isShown(btn) && !btn.disabled && /^(?:Great!\s*Continue|Continue|ตกลง|ปิด)$/i.test((btn.innerText || '').trim()));
+    if (continueBtn) {
+      continueBtn.click();
+      return;
+    }
+    const closeBtn = [...modal.querySelectorAll('button, [role="button"]')]
+      .find(btn => isShown(btn) && !btn.disabled && /^(?:×|✕|x|close)$/i.test((btn.innerText || btn.getAttribute('aria-label') || '').trim()));
+    if (closeBtn) {
+      closeBtn.click();
+      return;
+    }
+    if (!tryReportCross) {
+      tryReportCross = true;
+      modal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+    }
   }
 
   function closeShopWindows(signal) {
@@ -2786,10 +2813,10 @@ function mountNightCampHelper() {
           if (button && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
             button.click();
           }
-          nextClickAt = now + 1200;
+          nextClickAt = now + 1000;
         }
         return false;
-      }, 6000, 'เกมยังไม่หยุด AUTO ' + reasonLabel, 120, false, onPoll);
+      }, 8000, 'เกมยังไม่หยุด AUTO ' + reasonLabel, 120, false, onPoll);
     });
   }
 
@@ -2832,6 +2859,21 @@ function mountNightCampHelper() {
   }
 
   async function warpToForestCamp(signal, { stillRequested = () => true, runStep = runOnce, onPoll } = {}) {
+    const campZoneRe = /^(Forest Camp|Campfire Yard|Market Square|Guild Yard|Training Yard|Meeting Yard|Stargazing Hill|ค่ายกลางป่า|ลานตลาด|ลานกองไฟ)/i;
+    const atCamp = () => {
+      const z = currentZone() || '';
+      if (campZoneRe.test(z)) return true;
+      const area = mapArea(mapWindow()) || '';
+      if (campZoneRe.test(area) || mapMatches(area, 'Forest Camp')) return true;
+      const posMap = farmSpotGame('read')?.map;
+      if (posMap === 'camp' || posMap === 'forestcamp' || posMap === 'campfire_yard') return true;
+      return false;
+    };
+    if (atCamp()) {
+      walkingToDestination = false;
+      await dismissFarmMap(signal);
+      return true;
+    }
     const warp = await runStep(() => findCampWarp(signal, onPoll));
     if (!warp) return false;
     if (warp.disabled || warp.getAttribute('aria-disabled') === 'true' ||
@@ -2841,9 +2883,7 @@ function mountNightCampHelper() {
 
     if (!stillRequested()) return false;
     pressWarp(signal, warp, 'กดวาร์ป Forest Camp ไม่ได้');
-    await verifyGameAction(signal, runStep, () => forestCampZone.test(currentZone() || '') ||
-      mapMatches(mapArea(mapWindow()), 'Forest Camp') ||
-      farmSpotGame('read')?.map === 'camp', 10000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
+    await verifyGameAction(signal, runStep, atCamp, 10000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
     walkingToDestination = false;
     await dismissFarmMap(signal);
     return true;
@@ -2879,12 +2919,17 @@ function mountNightCampHelper() {
     signal, quietMs: 700, failure: 'ปิดหน้า Repair ไม่สำเร็จ · หยุดก่อนเดินกลับแมพฟาร์ม'
   });
 
-  async function repairAtCamp(signal, runStep) {
+  async function repairAtCamp(signal, runStep, onPoll) {
     checkAlive();
-    await stopAutoBeforeAction(signal, runStep, 'ก่อนกลับค่าย');
+    if (autoOn()) {
+      startedAuto = true;
+      const btn = hudAuto();
+      if (btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') btn.click();
+    }
     dismissFarmReport(signal);
-    say('กำลังกลับ Forest Camp เพื่อซ่อมอุปกรณ์');
-    await warpToForestCamp(signal, { runStep });
+    say('กำลังวาร์ปกลับ Forest Camp ทันทีเพื่อซ่อมอุปกรณ์');
+    await warpToForestCamp(signal, { runStep, onPoll });
+    await stopAutoBeforeAction(signal, runStep, 'ก่อนซ่อมอุปกรณ์', onPoll);
     if (walkingToDestination) {
       const canvas = visible('canvas#view');
       if (canvas) await nightCampMining.holdKeys(canvas, ['a'], 55, signal);
@@ -3357,9 +3402,12 @@ function mountNightCampHelper() {
       return { ...potion, key, price };
     });
     if (shouldSell) {
-      cartAlreadyPrepared(order);
-      await sellMaterials(signal, runStep, { forPurchase: true });
-      await openPotionCart(signal, runStep);
+      if (shopCartMatches([])) {
+        await sellMaterials(signal, runStep, { forPurchase: true });
+        await openPotionCart(signal, runStep);
+      } else {
+        cartAlreadyPrepared(order);
+      }
     }
     const prepared = cartAlreadyPrepared(order);
     const totalCost = order.reduce((sum, potion) => sum + potion.price * potion.quantity, 0);
@@ -3395,6 +3443,16 @@ function mountNightCampHelper() {
     const potionShortage = () => {
       const empty = farmPotions.filter((_, index) => {
         if (potionSkipped(index)) return false;
+        if (restockEnabled) {
+          const cfg = (buyingPotions ? purchaseSettings : restockSettings)[index];
+          if (cfg && cfg.size !== 'off') {
+            const liveStock = potionStock({ index, size: cfg.size });
+            if (Number.isSafeInteger(liveStock)) {
+              counts[index].text = liveStock.toLocaleString('en-US');
+              return liveStock === 0;
+            }
+          }
+        }
         const entry = counts[index];
         const badge = visible(`#sq button[data-a="pot${index + 1}"] [data-f="n"]`);
         if (badge) entry.badge = badge;
@@ -3435,6 +3493,13 @@ function mountNightCampHelper() {
       if (!warning) handledWarning = false;
       if (retryRepair || (warning && !handledWarning)) {
         handledWarning = true;
+        if (autoOn()) {
+          startedAuto = true;
+          const btn = hudAuto();
+          if (btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') {
+            btn.click();
+          }
+        }
         throw campRoutineOn ? new CampRoutineRequested() : new RepairRequested();
       }
     };
@@ -3451,7 +3516,7 @@ function mountNightCampHelper() {
 
     // Service everything at camp in order: repair → restock potions → sell leftover junk.
     async function campRoutine(signal, runStep) {
-      await repairAtCamp(signal, runStep);
+      await repairAtCamp(signal, runStep, healBeforeAuto);
       if (restockEnabled) {
         const settings = buyingPotions ? purchaseSettings : restockSettings;
         const potions = settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
@@ -3604,7 +3669,7 @@ function mountNightCampHelper() {
         if (error instanceof RepairRequested) {
           retryRepair = false;
           try {
-            await repairAtCamp(signal, runStep);
+            await repairAtCamp(signal, runStep, healBeforeAuto);
           } catch (repairError) {
             if (!(repairError instanceof CharacterDown) || signal.aborted) throw repairError;
             await revive('กำลังกลับไปซ่อมก่อนฟาร์มต่อ');
@@ -4222,6 +4287,9 @@ function mountNightCampHelper() {
     }
   });
 
+  let autoStopRestartCount = 0;
+  let lastAutoStopRestartAt = 0;
+
   function startHelper(action, farmDestination) {
     const controller = new AbortController();
     run = controller;
@@ -4265,7 +4333,10 @@ function mountNightCampHelper() {
       const userStopped = signal.reason === userStop;
       const preserveMonsterAuto = signal.aborted && !changingToShop && !licenseStop && !userStopped && modeSelect.value === 'farm';
       const leavingAutoOn = preserveMonsterAuto && autoOn();
-      if (!changingToShop && !preserveMonsterAuto && !licenseStop && autoOn() && (startedAuto || userStopped)) hudAuto()?.click();
+      if (!changingToShop && !preserveMonsterAuto && !licenseStop && autoOn() && (startedAuto || userStopped)) {
+        hudAuto()?.click();
+        setTimeout(() => { try { dismissFarmReport(new AbortController().signal); } catch {} }, 350);
+      }
       if (!leavingAutoOn || walkingToDestination) {
         const map = mapWindow();
         const cancel = map && gameButton(/^Cancel navigation$|^ยกเลิกการนำทาง/i, map);
@@ -4313,6 +4384,24 @@ function mountNightCampHelper() {
           : changingToShop ? 'หยุดฟาร์มเพื่อไปร้าน' : 'กดหยุดฟาร์ม · ' + status.textContent;
         recordFarmEvent(stopMessage);
         if (stoppedByHelper && stopVoiceToggle.checked) void playStopVoice(() => speakReason('หยุดเพราะ ' + outcome));
+      }
+      const hitStuckStopAuto = !signal.aborted && !licenseStop && !userStopped && !changingToShop &&
+        /เกมยังไม่หยุด AUTO/i.test(outcome || '');
+      if (hitStuckStopAuto && autoRestartToggle.checked && nightCampLicense.allowed?.()) {
+        const now = Date.now();
+        if (now - lastAutoStopRestartAt > 60000) autoStopRestartCount = 0;
+        if (autoStopRestartCount < 3) {
+          autoStopRestartCount++;
+          lastAutoStopRestartAt = now;
+          recordFarmEvent(`เกมค้างสถานะ AUTO · สั่งเริ่มทำงานใหม่อัตโนมัติ (${autoStopRestartCount}/3)`);
+          setTimeout(() => {
+            if (!run && !shopTripPending && !scanning && !recording && nightCampLicense.allowed?.()) {
+              startButton.click();
+            }
+          }, 2000);
+        }
+      } else if (!signal.aborted && !licenseStop && !userStopped && !changingToShop) {
+        autoStopRestartCount = 0;
       }
     }
   }
