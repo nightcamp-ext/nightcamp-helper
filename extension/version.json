@@ -1,6 +1,6 @@
 {
-  "version": "1.0.18",
-  "title": "อัปเดต Night Camp Helper v1.0.18",
-  "notes": "- แก้ไขบอทฟาร์มค้างแจ้งเตือนยาหมดในช่องลัดทั้งที่เติมยาแล้ว\n- ปรับการตรวจตะกร้าร้านลุงโกโก้ก่อนขายวัสดุและซื้อยา\n- แก้ไขบอทไม่ทำงาน/หยุดเมื่อค่าความทนทานอุปกร์ต่ำกว่า 20%\n-เพิ่มตัวเลือกบอทใช้ยาระหว่างทางเมื่อ HP ต่ำกว่า 70%",
-  "download_url": "https://github.com/nightcamp-ext/nightcamp-helper/releases/download/v1.0.18/NightCampExt-Standalone-v1.0.18.zip"
+  "version": "1.0.19",
+  "title": "อัปเดต Night Camp Helper v1.0.19",
+  "notes": "- แก้ไขบอทฟาร์มค้างแจ้งเตือนยาหมดในช่องลัดทั้งที่เติมยาแล้ว\n- ปรับการตรวจตะกร้าร้านลุงโกโก้ก่อนขายวัสดุและซื้อยา\n- แก้ไขบอทไม่ทำงาน/หยุดเมื่อค่าความทนทานอุปกร์ต่ำกว่า 20%\n-แก้ไขฟังชั่นปั้มยาระหว่างทางให้ใช้งานได้",
+  "download_url": "https://github.com/nightcamp-ext/nightcamp-helper/releases/download/v1.0.19/NightCampExt-Standalone-v1.0.19.zip"
 }

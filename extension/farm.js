@@ -161,15 +161,15 @@ function mountNightCampHelper() {
   const potionSettingsOrder = [0, 1];
   const brewAmounts = [10, 50, 100];
   const shopQuantityLimit = 9999;
-  const shopRetryDelayMs = 2800;
-  const brewPauseMs = 1450;
+  const shopRetryDelayMs = 2000;
+  const brewPauseMs = 1000;
   const brewRetryAfterMs = 45000;
   const brewConfirmTimeoutMs = 65000;
   const farmRetryDelayMs = 10000;
   const farmRetryLimit = 3;
   const farmRecoveryDelayMs = 30000;
-  const postReviveWarpSettleMs = 2000;
-  const helperWarpCooldownMs = 1850; // The game ignores another warp within 1,500 ms.
+  const postReviveWarpSettleMs = 1500;
+  const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
   const runOnce = action => action();
   const switchToShop = Symbol('switch to shop');
   const licenseLocked = Symbol('license locked');
@@ -218,7 +218,7 @@ function mountNightCampHelper() {
   let restockMethod = preferences.restockMethod === 'buy' ? 'buy' : 'brew';
   const savedMinimumPotionsBeforeSale = preferences.minimumPotionsBeforeSale;
   let minimumPotionsBeforeSale = Number.isSafeInteger(savedMinimumPotionsBeforeSale) &&
-    savedMinimumPotionsBeforeSale >= 0 ? savedMinimumPotionsBeforeSale : 0;
+    savedMinimumPotionsBeforeSale >= 0 ? savedMinimumPotionsBeforeSale : 300;
   let restockSettings = potionColors.map((_, index) => {
     const saved = preferences.restockSettings?.[index];
     return {
@@ -240,7 +240,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.18';
+  const version = '1.0.19';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -512,8 +512,8 @@ function mountNightCampHelper() {
         <div class="farm-tab-panel" data-farm-tab-panel="heal" hidden>
           <div class="group">
             <div class="group-title">ยา &amp; ซ่อม</div>
-            <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
-            <div class="inline-threshold-row"><label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP</label> <select data-travel-heal-threshold><option value="50">50</option><option value="70">70</option></select><span>%</span></div>
+            <div class="inline-threshold-row" title="เมื่อความทนอาวุธที่ใส่อยู่ถึงเกณฑ์ จะวาร์ปกลับค่ายไปซ่อม (และขายของถ้าเปิด 'ขายของทุกครั้งที่กลับแคมป์') แล้วกลับมาฟาร์มจุดเดิม"><label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ</label> <select data-repair-threshold><option value="90">90</option><option value="20">20</option><option value="15">15</option><option value="10">10</option></select><span>%</span></div>
+            <label><input type="checkbox" data-travel-heal> ใช้ยาแดงระหว่างทางเมื่อ HP เหลือ 50%</label>
             <label class="restock-toggle"><input type="checkbox" data-restock> วาร์ปกลับค่ายเติมยาอัตโนมัติ</label>
             <div class="utility-row">
               <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
@@ -763,7 +763,6 @@ function mountNightCampHelper() {
   const repairThresholdSelect = root.querySelector('[data-repair-threshold]');
   const campRoutineToggle = root.querySelector('[data-camp-routine]');
   const travelHealToggle = root.querySelector('[data-travel-heal]');
-  const travelHealThresholdSelect = root.querySelector('[data-travel-heal-threshold]');
   const autoRestartToggle = root.querySelector('[data-auto-restart]');
   const restockToggle = root.querySelector('[data-restock]');
   const restockEdit = root.querySelector('[data-restock-edit]');
@@ -819,10 +818,9 @@ function mountNightCampHelper() {
   watchdogToggle.checked = preferences.watchdog === true;
   watchdogMinSelect.value = [3, 5, 10].includes(preferences.watchdogMin) ? String(preferences.watchdogMin) : '5';
   autoRepairToggle.checked = preferences.autoRepair === true;
-  repairThresholdSelect.value = [10, 15, 20].includes(preferences.repairThreshold) ? String(preferences.repairThreshold) : '20';
+  repairThresholdSelect.value = [10, 15, 20, 90].includes(preferences.repairThreshold) ? String(preferences.repairThreshold) : '20';
   campRoutineToggle.checked = preferences.campRoutine === true;
   travelHealToggle.checked = preferences.travelHeal === true;
-  travelHealThresholdSelect.value = [50, 70].includes(preferences.travelHealThreshold) ? String(preferences.travelHealThreshold) : '50';
   autoRestartToggle.checked = preferences.autoRestart === true;
   restockToggle.checked = restockEnabled;
   restockEdit.hidden = !restockEnabled;
@@ -848,7 +846,7 @@ function mountNightCampHelper() {
         watchdog: watchdogToggle.checked, watchdogMin: Number(watchdogMinSelect.value),
         autoRepair: autoRepairToggle.checked,
         repairThreshold: Number(repairThresholdSelect.value), campRoutine: campRoutineToggle.checked,
-        travelHeal: travelHealToggle.checked, travelHealThreshold: Number(travelHealThresholdSelect.value), autoRestart: autoRestartToggle.checked,
+        travelHeal: travelHealToggle.checked, autoRestart: autoRestartToggle.checked,
         restockEnabled, restockMethod, restockSettings, purchaseSettings, minimumPotionsBeforeSale,
         mode: modeSelect.value, miningMaterials: miningMaterials.value, ore: oreSelect.value,
         mineMap: mineMapSelect.value, warp: warpToggle.checked, miningHop: hopToggle.checked, oreSamples,
@@ -972,7 +970,6 @@ function mountNightCampHelper() {
   repairThresholdSelect.addEventListener('change', saveSettings);
   campRoutineToggle.addEventListener('change', saveSettings);
   travelHealToggle.addEventListener('change', saveSettings);
-  travelHealThresholdSelect.addEventListener('change', saveSettings);
   autoRestartToggle.addEventListener('change', saveSettings);
   function showRestockMethod() {
     const buying = restockMethodSelect.value === 'buy';
@@ -2370,36 +2367,50 @@ function mountNightCampHelper() {
     throw new GameWaitTimeout(timeout);
   }
 
-  function triggerPotionKey1() {
-    const target = visible('canvas#view') || document.activeElement || document.body;
-    if (!target) return;
-    const eventInit = { key: '1', code: 'Digit1', keyCode: 49, which: 49, bubbles: true, cancelable: true };
-    target.dispatchEvent(new KeyboardEvent('keydown', eventInit));
-    setTimeout(() => {
-      try { target.dispatchEvent(new KeyboardEvent('keyup', eventInit)); } catch {}
-    }, 45);
+  function triggerPotionHotkey1(signal) {
+    const keyInit = {
+      key: '1',
+      code: 'Digit1',
+      keyCode: 49,
+      which: 49,
+      bubbles: true,
+      cancelable: true
+    };
+    const targets = [visible('canvas#view'), document.activeElement, document, window].filter(Boolean);
+    const seen = new Set();
+    for (const target of targets) {
+      if (seen.has(target)) continue;
+      seen.add(target);
+      try {
+        target.dispatchEvent(new KeyboardEvent('keydown', keyInit));
+        target.dispatchEvent(new KeyboardEvent('keypress', keyInit));
+        target.dispatchEvent(new KeyboardEvent('keyup', keyInit));
+      } catch {}
+    }
+    const canvas = visible('canvas#view');
+    if (canvas && typeof nightCampMining?.holdKeys === 'function') {
+      void nightCampMining.holdKeys(canvas, ['1'], 45, signal).catch(() => {});
+    }
   }
 
-  function useTravelPotion(signal) {
-    if (signal?.aborted || autoOn()) return false;
-    if (returnToCamp() || hasCharacterSelectLobby()) return false;
-    const hp = healthRatio({ hudOnly: true }) ?? healthRatio({ hudOnly: false });
-    const threshold = (Number(travelHealThresholdSelect.value) || 50) / 100;
-    if (!(hp > 0 && hp <= threshold)) return false;
+  function useTravelPotion(signal, { allowDuringAuto = false } = {}) {
+    if (!allowDuringAuto && autoOn() && !walkingToDestination) return false;
+    const hp = healthRatio({ hudOnly: true }) ?? healthRatio();
+    if (!(hp !== null && hp > 0 && hp <= 0.5)) return false;
     const potion = visible('#sq button[data-a="pot1"]');
     if (potion) {
-      if (potion.disabled || potion.getAttribute('aria-disabled') === 'true') return false;
-      const countText = visible('[data-f="n"]', potion)?.textContent.trim();
-      if (countText && /^\d+(?:,\d{3})*$/.test(countText) && Number(countText.replaceAll(',', '')) <= 0) {
-        return false;
-      }
+      const countText = (visible('[data-f="n"]', potion)?.textContent || potion.textContent || '').trim();
+      const qtyMatch = countText.match(/(\d+(?:,\d{3})*)/);
+      if (qtyMatch && Number(qtyMatch[1].replaceAll(',', '')) <= 0) return false;
       try {
-        press(signal, potion, 'กดใช้ยาแดงระหว่างเดินทางไม่ได้');
-      } catch {
-        // Fallback to key 1 if button press is blocked
-      }
+        potion.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+        potion.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+        potion.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, buttons: 0 }));
+        potion.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, buttons: 0 }));
+        potion.click();
+      } catch {}
     }
-    triggerPotionKey1();
+    triggerPotionHotkey1(signal);
     return true;
   }
 
@@ -2624,8 +2635,7 @@ function mountNightCampHelper() {
       say('กำลังขายอุปกรณ์ที่เลือก · ชิ้นที่ ' + (sold + 1));
       press(signal, target, 'ขายอุปกรณ์ไม่ได้');
       await waitFor(signal, () => !shopWindow()?.querySelector(`button[data-sellg="${CSS.escape(id)}"]`),
-        6500, 'ยังยืนยันการขายอุปกรณ์ไม่ได้', 180);
-      await new Promise(resolve => setTimeout(resolve, 250));
+        6000, 'ยังยืนยันการขายอุปกรณ์ไม่ได้', 150);
       const coinsAfterGear = shopCoins();
       if (coinsBeforeGear !== null && coinsAfterGear !== null && coinsAfterGear > coinsBeforeGear) {
         addSessionCoins(coinsAfterGear - coinsBeforeGear);
@@ -2724,21 +2734,18 @@ function mountNightCampHelper() {
     const coinsBefore = forPurchase ? trackedCoinsBefore : null;
     if (forPurchase && coinsBefore === null) throw new Error('อ่านยอดเหรียญก่อนขายวัสดุไม่ได้');
     say('กำลังขายวัสดุทั้งหมด ' + amount + ' เหรียญ');
-    await new Promise(resolve => setTimeout(resolve, 350));
     press(signal, sale, 'เปิดยืนยันการขายไม่ได้');
     const confirm = await waitFor(signal, () => {
       const button = sellAll();
       return button && !button.disabled && /Press again|กดอีกครั้ง|กดซ้ำ/i.test(button.innerText) &&
         saleAmount(button) === amount &&
         button;
-    }, 3500, 'เกมไม่แสดงยอดยืนยันเดิม จึงหยุดรอบขาย', 120);
-    await new Promise(resolve => setTimeout(resolve, 350));
+    }, 1600, 'เกมไม่แสดงยอดยืนยันเดิม จึงหยุดรอบขาย', 60);
     press(signal, confirm, 'ยืนยันการขายไม่ได้');
-    await new Promise(resolve => setTimeout(resolve, 350));
     await verifyGameAction(signal, runStep, () => {
       const load = weight();
       return load !== null && load < before && (!forPurchase || (shopCoins() ?? 0) > coinsBefore);
-    }, 8500, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
+    }, 7000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
     addSessionCampSale(1);
     const trackedCoinsAfter = shopCoins();
     if (trackedCoinsBefore !== null && trackedCoinsAfter !== null && trackedCoinsAfter > trackedCoinsBefore) {
@@ -2919,13 +2926,22 @@ function mountNightCampHelper() {
 
   function weaponRepairWarning() {
     const threshold = Number(repairThresholdSelect.value) || 20;
-    return [...document.querySelectorAll('button')].some(button => {
+    const hitRepairButton = [...document.querySelectorAll('button')].some(button => {
       if (button.innerText.trim() !== 'Repair' || !button.getClientRects().length ||
           getComputedStyle(button).visibility !== 'visible') return false;
       const warning = button.parentElement?.parentElement?.innerText || '';
       const match = warning.match(/\b(?:Weapon\s+)?durability\s+(\d{1,3})\s*%/i);
-      return match ? Number(match[1]) <= threshold : false;
+      if (match) return Number(match[1]) <= threshold;
+      return threshold >= 90;
     });
+    if (hitRepairButton) return true;
+    if (threshold >= 90) {
+      const durEl = visible('#sq [data-f*="dur"], #sq [data-a*="repair"], #sq [data-f="hpt"]')?.parentElement;
+      const text = durEl?.innerText || '';
+      const pctMatch = text.match(/(?:durability|ความทนทาน)[^\d]{0,12}(\d{1,3})\s*%/i);
+      if (pctMatch && Number(pctMatch[1]) < 90) return true;
+    }
+    return false;
   }
 
   const craftControl = selector => {
@@ -3022,15 +3038,9 @@ function mountNightCampHelper() {
     if (Number.isSafeInteger(stock) && stock >= 0) return stock;
     const { index, size } = potion;
     const slot = visible(`#sq button[data-a="pot${index + 1}"]`);
-    const title = slot?.getAttribute('title');
-    const entry = title?.split('·').find(text =>
+    const entry = slot?.getAttribute('title')?.split('·').find(text =>
       text.trim().startsWith(`${potionColors[index]} Potion ${size} `));
-    const parsed = readNumber(entry?.trim().split(/\s+/).at(-1)?.replace(/^[×x]/i, ''));
-    if (parsed !== null) return parsed;
-    if (slot && !title) {
-      return readNumber(visible('[data-f="n"]', slot)?.textContent.trim());
-    }
-    return null;
+    return readNumber(entry?.trim().split(/\s+/).at(-1));
   }
 
   function brewRow(panel, { index, size }) {
@@ -3186,24 +3196,15 @@ function mountNightCampHelper() {
     const selector = `[data-brewn="${potionShopKey(shaped)}:${denom / 10}"]`;
     let before;
     for (let attempt = 0; attempt < 2; attempt++) {
-      let ready;
-      try {
-        ready = await waitFor(signal, () => {
-          if (before && brewProgress(shaped, before) !== 'unchanged') return { settling: true };
-          const panel = craftWindow();
-          if (!panel) throw new Error('หน้า Crafting ปิดระหว่างเติมยา');
-          if (performance.now() < pacer.nextAt || /(?:^|\n)\s*Combat\s*·/i.test(panel.innerText)) return null;
-          const button = visible(selector, panel);
-          return button && button.innerText.trim() === `Brew ${denom}` &&
-            !button.disabled && button.getAttribute('aria-disabled') !== 'true' && { button };
-        }, 4500, 'ปุ่มแลกยายังไม่พร้อม', 200);
-      } catch (err) {
-        if (err instanceof GameWaitTimeout && !signal.aborted) {
-          say(`${label} · ปุ่มแลกยายังไม่พร้อม ข้ามไปขั้นตอนถัดไป`);
-          return 'unavailable';
-        }
-        throw err;
-      }
+      const ready = await waitFor(signal, () => {
+        if (before && brewProgress(shaped, before) !== 'unchanged') return { settling: true };
+        const panel = craftWindow();
+        if (!panel) throw new Error('หน้า Crafting ปิดระหว่างเติมยา');
+        if (performance.now() < pacer.nextAt || /(?:^|\n)\s*Combat\s*·/i.test(panel.innerText)) return null;
+        const button = visible(selector, panel);
+        return button && button.innerText.trim() === `Brew ${denom}` &&
+          !button.disabled && button.getAttribute('aria-disabled') !== 'true' && { button };
+      }, 15000, 'เกมยังไม่เปิดให้แลกยา · ตรวจสถานะ Combat', 200);
       if (ready.settling) {
         await waitForBrewResult(signal, shaped, before, false, label);
         return 'confirmed';
@@ -3261,15 +3262,11 @@ function mountNightCampHelper() {
         const baseLabel = `กำลังเติม${farmPotions[potion.index]} ${potion.size}`;
         const brewed = await brewPotionAsMuch(signal, potion, pacer, baseLabel);
         const remaining = targetBottles - brewed;
-        const currentStock = potionStock(potion);
-        const stillBelowThreshold = currentStock === null || currentStock <= potion.threshold;
-        if (remaining > 0 && stillBelowThreshold) {
-          say(`แลก${farmPotions[potion.index]} ${potion.size} ได้ไม่ครบ (ขาด ${remaining} ขวด) · เปลี่ยนไปซื้อจากลุงโกโก้แทน`);
+        if (remaining > 0) {
+          say(`ขยะ/เหรียญไม่พอแลก${farmPotions[potion.index]} ${potion.size} (ขาด ${remaining} ขวด) · เปลี่ยนไปซื้อจากลุงโกโก้แทน`);
           const buyConfig = purchaseSettings[potion.index];
           const buyQty = buyConfig?.size === potion.size && buyConfig.quantity > 0 ? buyConfig.quantity : remaining;
           fallbackPotions.push({ index: potion.index, size: potion.size, threshold: potion.threshold, quantity: buyQty });
-        } else if (remaining > 0) {
-          say(`ข้ามการแลก${farmPotions[potion.index]} ${potion.size} ส่วนที่เหลือ (มี ${currentStock} ขวด เพียงพอแล้ว)`);
         }
       }
     }, runStep);
@@ -3505,17 +3502,6 @@ function mountNightCampHelper() {
     let recheckShopOnReturn = false;
     let reopenAutoPanel = false;
     let nextTravelPotionAt = 0;
-    const potionsNeedingRestock = ({ beforeSale = false } = {}) => {
-      if (!restockEnabled) return [];
-      const checkBeforeSale = beforeSale && !buyingPotions && !restockedForSale && minimumPotionsBeforeSale > 0;
-      const settings = buyingPotions ? purchaseSettings : restockSettings;
-      return settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
-        if (potion.size === 'off') return false;
-        const stock = potionStock(potion);
-        return stock !== null && (stock <= potion.threshold ||
-          (checkBeforeSale && stock < minimumPotionsBeforeSale));
-      });
-    };
     const checkFarmNeeds = () => {
       if (run?.signal === signal && hasCharacterSelectLobby()) throw new ReconnectRequested('หลุดไปหน้าเลือกตัวละคร');
       if (healthRatio({ hudOnly: true }) === 0) throw new CharacterDown('ตัวละครล้ม');
@@ -3524,7 +3510,14 @@ function mountNightCampHelper() {
       const campRoutineOn = campRoutineToggle.checked;
       const shortage = potionShortage();
       if (restockEnabled) {
-        const potions = potionsNeedingRestock({ beforeSale: salePending });
+        const checkBeforeSale = !buyingPotions && salePending && !restockedForSale;
+        const settings = buyingPotions ? purchaseSettings : restockSettings;
+        const potions = settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
+          if (potion.size === 'off') return false;
+          const stock = potionStock(potion);
+          return stock !== null && (stock <= potion.threshold ||
+            (checkBeforeSale && stock < minimumPotionsBeforeSale));
+        });
         if (potions.length) throw campRoutineOn ? new CampRoutineRequested() : new RestockRequested(potions, shortage);
       }
       if (shortage) throw new PotionsEmpty(shortage);
@@ -3542,10 +3535,10 @@ function mountNightCampHelper() {
         throw campRoutineOn ? new CampRoutineRequested() : new RepairRequested();
       }
     };
-    const healBeforeAuto = () => {
+    const healBeforeAuto = (opts) => {
       if (travelHealToggle.checked && performance.now() >= nextTravelPotionAt &&
-          (walkingToDestination || !forestCampZone.test(currentZone() || '')) && useTravelPotion(signal)) {
-        nextTravelPotionAt = performance.now() + 900;
+          (walkingToDestination || !forestCampZone.test(currentZone() || '')) && useTravelPotion(signal, opts)) {
+        nextTravelPotionAt = performance.now() + 1000;
       }
     };
     const assistBeforeAuto = () => {
@@ -3556,11 +3549,13 @@ function mountNightCampHelper() {
     // Service everything at camp in order: repair → restock potions → sell leftover junk.
     async function campRoutine(signal, runStep) {
       await repairAtCamp(signal, runStep, healBeforeAuto);
-      if (sellEveryCampToggle.checked && !salePending) {
-        salePending = opportunisticSale = true;
-      }
       if (restockEnabled) {
-        const potions = potionsNeedingRestock({ beforeSale: salePending });
+        const settings = buyingPotions ? purchaseSettings : restockSettings;
+        const potions = settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
+          if (potion.size === 'off') return false;
+          const stock = potionStock(potion);
+          return stock !== null && stock <= potion.threshold;
+        });
         if (potions.length) {
           const result = buyingPotions
             ? await buyPotionsAtCamp(signal, { potions }, shouldSell, runStep)
@@ -3571,7 +3566,6 @@ function mountNightCampHelper() {
           } else if (result) {
             return result;
           }
-          if (!buyingPotions) restockedForSale = salePending;
         }
       }
       await sellMaterials(signal, runStep, { opportunistic: true, onTravelPoll: healBeforeAuto });
@@ -3618,11 +3612,6 @@ function mountNightCampHelper() {
       return true;
     }
 
-    const travelHealInterval = setInterval(() => {
-      if (!signal.aborted) healBeforeAuto();
-    }, 250);
-    signal.addEventListener('abort', () => clearInterval(travelHealInterval), { once: true });
-    try {
     while (!signal.aborted) {
       try {
         checkFarmNeeds();
@@ -3636,8 +3625,6 @@ function mountNightCampHelper() {
         }
         if (salePending || (weight() ?? 0) >= sellThresholdRatio() || weightPrompt()) {
           if (!shouldSell && !opportunisticSale) throw new Error(`กระเป๋าถึง ${sellThresholdPercent()}% ระบบรอให้คุณจัดการของ`);
-          salePending = true;
-          checkFarmNeeds();
           await sellMaterials(signal, runStep, {
             warpBeforeSale: !opportunisticSale, opportunistic: opportunisticSale, onTravelPoll: healBeforeAuto
           });
@@ -3732,9 +3719,6 @@ function mountNightCampHelper() {
       }
     }
     return 'หยุดแล้ว';
-    } finally {
-      clearInterval(travelHealInterval);
-    }
   }
 
   async function farmUntilHeavy(signal, checkFarmNeeds, ensureFarmAuto, healBeforeAuto, closeArrivalMap) {
@@ -3756,6 +3740,7 @@ function mountNightCampHelper() {
       if (autoOn()) {
         lastFarmZone = currentZone() || lastFarmZone;
         resumeAt = undefined;
+        healBeforeAuto({ allowDuringAuto: true });
         continue;
       }
 
@@ -4359,7 +4344,7 @@ function mountNightCampHelper() {
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
       warpToggle.disabled = hopToggle.disabled = recordButton.disabled = clearSpotsButton.disabled = true;
     mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled =
-      autoRepairToggle.disabled = travelHealToggle.disabled = travelHealThresholdSelect.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = true;
+      autoRepairToggle.disabled = travelHealToggle.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = true;
     for (const input of sellGearInputs) input.disabled = true;
     keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = true;
     restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = true;
@@ -4420,7 +4405,7 @@ function mountNightCampHelper() {
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
         warpToggle.disabled = hopToggle.disabled = recordButton.disabled = clearSpotsButton.disabled = false;
       loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =
-        farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = travelHealThresholdSelect.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = false;
+        farmWarpToggle.disabled = sellToggle.disabled = sellThresholdSelect.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = sellEveryCampToggle.disabled = repairThresholdSelect.disabled = campRoutineToggle.disabled = false;
       for (const input of sellGearInputs) input.disabled = false;
       keepTopLuckToggle.disabled = storeGearToggle.disabled = watchdogToggle.disabled = watchdogMinSelect.disabled = false;
       restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = false;
