@@ -218,7 +218,7 @@ function mountNightCampHelper() {
   let restockMethod = preferences.restockMethod === 'buy' ? 'buy' : 'brew';
   const savedMinimumPotionsBeforeSale = preferences.minimumPotionsBeforeSale;
   let minimumPotionsBeforeSale = Number.isSafeInteger(savedMinimumPotionsBeforeSale) &&
-    savedMinimumPotionsBeforeSale >= 0 ? savedMinimumPotionsBeforeSale : 300;
+    savedMinimumPotionsBeforeSale >= 0 ? savedMinimumPotionsBeforeSale : 0;
   let restockSettings = potionColors.map((_, index) => {
     const saved = preferences.restockSettings?.[index];
     return {
@@ -2370,16 +2370,36 @@ function mountNightCampHelper() {
     throw new GameWaitTimeout(timeout);
   }
 
+  function triggerPotionKey1() {
+    const target = visible('canvas#view') || document.activeElement || document.body;
+    if (!target) return;
+    const eventInit = { key: '1', code: 'Digit1', keyCode: 49, which: 49, bubbles: true, cancelable: true };
+    target.dispatchEvent(new KeyboardEvent('keydown', eventInit));
+    setTimeout(() => {
+      try { target.dispatchEvent(new KeyboardEvent('keyup', eventInit)); } catch {}
+    }, 45);
+  }
+
   function useTravelPotion(signal) {
-    if (autoOn()) return false;
-    const hp = healthRatio({ hudOnly: true });
+    if (signal?.aborted || autoOn()) return false;
+    if (returnToCamp() || hasCharacterSelectLobby()) return false;
+    const hp = healthRatio({ hudOnly: true }) ?? healthRatio({ hudOnly: false });
     const threshold = (Number(travelHealThresholdSelect.value) || 50) / 100;
     if (!(hp > 0 && hp <= threshold)) return false;
     const potion = visible('#sq button[data-a="pot1"]');
-    if (!potion || potion.disabled || potion.getAttribute('aria-disabled') === 'true') return false;
-    const count = visible('[data-f="n"]', potion)?.textContent.trim();
-    if (!count || !/^\d+(?:,\d{3})*$/.test(count) || Number(count.replaceAll(',', '')) <= 0) return false;
-    press(signal, potion, 'กดใช้ยาแดงระหว่างเดินทางไม่ได้');
+    if (potion) {
+      if (potion.disabled || potion.getAttribute('aria-disabled') === 'true') return false;
+      const countText = visible('[data-f="n"]', potion)?.textContent.trim();
+      if (countText && /^\d+(?:,\d{3})*$/.test(countText) && Number(countText.replaceAll(',', '')) <= 0) {
+        return false;
+      }
+      try {
+        press(signal, potion, 'กดใช้ยาแดงระหว่างเดินทางไม่ได้');
+      } catch {
+        // Fallback to key 1 if button press is blocked
+      }
+    }
+    triggerPotionKey1();
     return true;
   }
 
@@ -3166,15 +3186,24 @@ function mountNightCampHelper() {
     const selector = `[data-brewn="${potionShopKey(shaped)}:${denom / 10}"]`;
     let before;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const ready = await waitFor(signal, () => {
-        if (before && brewProgress(shaped, before) !== 'unchanged') return { settling: true };
-        const panel = craftWindow();
-        if (!panel) throw new Error('หน้า Crafting ปิดระหว่างเติมยา');
-        if (performance.now() < pacer.nextAt || /(?:^|\n)\s*Combat\s*·/i.test(panel.innerText)) return null;
-        const button = visible(selector, panel);
-        return button && button.innerText.trim() === `Brew ${denom}` &&
-          !button.disabled && button.getAttribute('aria-disabled') !== 'true' && { button };
-      }, 15000, 'เกมยังไม่เปิดให้แลกยา · ตรวจสถานะ Combat', 200);
+      let ready;
+      try {
+        ready = await waitFor(signal, () => {
+          if (before && brewProgress(shaped, before) !== 'unchanged') return { settling: true };
+          const panel = craftWindow();
+          if (!panel) throw new Error('หน้า Crafting ปิดระหว่างเติมยา');
+          if (performance.now() < pacer.nextAt || /(?:^|\n)\s*Combat\s*·/i.test(panel.innerText)) return null;
+          const button = visible(selector, panel);
+          return button && button.innerText.trim() === `Brew ${denom}` &&
+            !button.disabled && button.getAttribute('aria-disabled') !== 'true' && { button };
+        }, 4500, 'ปุ่มแลกยายังไม่พร้อม', 200);
+      } catch (err) {
+        if (err instanceof GameWaitTimeout && !signal.aborted) {
+          say(`${label} · ปุ่มแลกยายังไม่พร้อม ข้ามไปขั้นตอนถัดไป`);
+          return 'unavailable';
+        }
+        throw err;
+      }
       if (ready.settling) {
         await waitForBrewResult(signal, shaped, before, false, label);
         return 'confirmed';
@@ -3232,11 +3261,15 @@ function mountNightCampHelper() {
         const baseLabel = `กำลังเติม${farmPotions[potion.index]} ${potion.size}`;
         const brewed = await brewPotionAsMuch(signal, potion, pacer, baseLabel);
         const remaining = targetBottles - brewed;
-        if (remaining > 0) {
-          say(`ขยะ/เหรียญไม่พอแลก${farmPotions[potion.index]} ${potion.size} (ขาด ${remaining} ขวด) · เปลี่ยนไปซื้อจากลุงโกโก้แทน`);
+        const currentStock = potionStock(potion);
+        const stillBelowThreshold = currentStock === null || currentStock <= potion.threshold;
+        if (remaining > 0 && stillBelowThreshold) {
+          say(`แลก${farmPotions[potion.index]} ${potion.size} ได้ไม่ครบ (ขาด ${remaining} ขวด) · เปลี่ยนไปซื้อจากลุงโกโก้แทน`);
           const buyConfig = purchaseSettings[potion.index];
           const buyQty = buyConfig?.size === potion.size && buyConfig.quantity > 0 ? buyConfig.quantity : remaining;
           fallbackPotions.push({ index: potion.index, size: potion.size, threshold: potion.threshold, quantity: buyQty });
+        } else if (remaining > 0) {
+          say(`ข้ามการแลก${farmPotions[potion.index]} ${potion.size} ส่วนที่เหลือ (มี ${currentStock} ขวด เพียงพอแล้ว)`);
         }
       }
     }, runStep);
@@ -3512,7 +3545,7 @@ function mountNightCampHelper() {
     const healBeforeAuto = () => {
       if (travelHealToggle.checked && performance.now() >= nextTravelPotionAt &&
           (walkingToDestination || !forestCampZone.test(currentZone() || '')) && useTravelPotion(signal)) {
-        nextTravelPotionAt = performance.now() + 1000;
+        nextTravelPotionAt = performance.now() + 900;
       }
     };
     const assistBeforeAuto = () => {
@@ -3585,6 +3618,11 @@ function mountNightCampHelper() {
       return true;
     }
 
+    const travelHealInterval = setInterval(() => {
+      if (!signal.aborted) healBeforeAuto();
+    }, 250);
+    signal.addEventListener('abort', () => clearInterval(travelHealInterval), { once: true });
+    try {
     while (!signal.aborted) {
       try {
         checkFarmNeeds();
@@ -3694,6 +3732,9 @@ function mountNightCampHelper() {
       }
     }
     return 'หยุดแล้ว';
+    } finally {
+      clearInterval(travelHealInterval);
+    }
   }
 
   async function farmUntilHeavy(signal, checkFarmNeeds, ensureFarmAuto, healBeforeAuto, closeArrivalMap) {
@@ -4467,7 +4508,7 @@ function mountNightCampHelper() {
   }
 
   // --- Auto Update Popup (GitHub version.json check) ---
-  const remoteVersionUrl = 'https://drive.google.com/uc?export=download&id=1O4_VYyZmYAIflXCmoBUUsSwDrBAeydfo';
+  const remoteVersionUrl = 'https://raw.githubusercontent.com/nightcamp-ext/nightcamp-helper/main/extension/version.json';
   const skippedUpdateKey = 'nightcamp-farm-helper-skipped-version';
   let skippedSessionVersion = '';
   try { localStorage.removeItem(skippedUpdateKey); } catch {}
