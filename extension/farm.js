@@ -161,15 +161,15 @@ function mountNightCampHelper() {
   const potionSettingsOrder = [0, 1];
   const brewAmounts = [10, 50, 100];
   const shopQuantityLimit = 9999;
-  const shopRetryDelayMs = 2000;
-  const brewPauseMs = 1000;
+  const shopRetryDelayMs = 2800;
+  const brewPauseMs = 1450;
   const brewRetryAfterMs = 45000;
   const brewConfirmTimeoutMs = 65000;
   const farmRetryDelayMs = 10000;
   const farmRetryLimit = 3;
   const farmRecoveryDelayMs = 30000;
-  const postReviveWarpSettleMs = 1500;
-  const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
+  const postReviveWarpSettleMs = 2000;
+  const helperWarpCooldownMs = 1850; // The game ignores another warp within 1,500 ms.
   const runOnce = action => action();
   const switchToShop = Symbol('switch to shop');
   const licenseLocked = Symbol('license locked');
@@ -2604,7 +2604,8 @@ function mountNightCampHelper() {
       say('กำลังขายอุปกรณ์ที่เลือก · ชิ้นที่ ' + (sold + 1));
       press(signal, target, 'ขายอุปกรณ์ไม่ได้');
       await waitFor(signal, () => !shopWindow()?.querySelector(`button[data-sellg="${CSS.escape(id)}"]`),
-        6000, 'ยังยืนยันการขายอุปกรณ์ไม่ได้', 150);
+        6500, 'ยังยืนยันการขายอุปกรณ์ไม่ได้', 180);
+      await new Promise(resolve => setTimeout(resolve, 250));
       const coinsAfterGear = shopCoins();
       if (coinsBeforeGear !== null && coinsAfterGear !== null && coinsAfterGear > coinsBeforeGear) {
         addSessionCoins(coinsAfterGear - coinsBeforeGear);
@@ -2703,18 +2704,21 @@ function mountNightCampHelper() {
     const coinsBefore = forPurchase ? trackedCoinsBefore : null;
     if (forPurchase && coinsBefore === null) throw new Error('อ่านยอดเหรียญก่อนขายวัสดุไม่ได้');
     say('กำลังขายวัสดุทั้งหมด ' + amount + ' เหรียญ');
+    await new Promise(resolve => setTimeout(resolve, 350));
     press(signal, sale, 'เปิดยืนยันการขายไม่ได้');
     const confirm = await waitFor(signal, () => {
       const button = sellAll();
       return button && !button.disabled && /Press again|กดอีกครั้ง|กดซ้ำ/i.test(button.innerText) &&
         saleAmount(button) === amount &&
         button;
-    }, 1600, 'เกมไม่แสดงยอดยืนยันเดิม จึงหยุดรอบขาย', 60);
+    }, 3500, 'เกมไม่แสดงยอดยืนยันเดิม จึงหยุดรอบขาย', 120);
+    await new Promise(resolve => setTimeout(resolve, 350));
     press(signal, confirm, 'ยืนยันการขายไม่ได้');
+    await new Promise(resolve => setTimeout(resolve, 350));
     await verifyGameAction(signal, runStep, () => {
       const load = weight();
       return load !== null && load < before && (!forPurchase || (shopCoins() ?? 0) > coinsBefore);
-    }, 7000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
+    }, 8500, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
     addSessionCampSale(1);
     const trackedCoinsAfter = shopCoins();
     if (trackedCoinsBefore !== null && trackedCoinsAfter !== null && trackedCoinsAfter > trackedCoinsBefore) {
