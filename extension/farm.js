@@ -179,6 +179,7 @@ function mountNightCampHelper() {
   let licenseStop;
   let autoHandoff;
   let shopTripPending = false;
+  let activeCampTripController = null;
   let scanning = false;
   let catalogScan;
   let startedAuto = false;
@@ -3149,22 +3150,72 @@ function mountNightCampHelper() {
     return true;
   }
 
-  function weaponRepairWarning() {
-    const threshold = Number(repairThresholdSelect.value) || 20;
-    const hitRepairButton = [...document.querySelectorAll('button')].some(button => {
-      if (button.innerText.trim() !== 'Repair' || !button.getClientRects().length ||
-          getComputedStyle(button).visibility !== 'visible') return false;
-      const warning = button.parentElement?.parentElement?.innerText || '';
-      const match = warning.match(/\b(?:Weapon\s+)?durability\s+(\d{1,3})\s*%/i);
-      if (match) return Number(match[1]) <= threshold;
-      return threshold >= 90;
+  function readWeaponDurabilityPercent() {
+    const isVisibleEl = el => {
+      if (!el || !el.getClientRects().length) return false;
+      const style = getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none';
+    };
+
+    // 1. Check floating "Weapon durability XX%" banner / toast / card above HUD
+    const allEls = [...document.querySelectorAll('div, span, p, b, small, section')].filter(isVisibleEl);
+    for (const el of allEls) {
+      if (el.children.length > 5) continue;
+      const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt || txt.length > 260) continue;
+      const m = txt.match(/(?:Weapon\s+durability|durability|ความทนทาน(?:อาวุธ|อุปกรณ์)?)[^\d]{0,18}(\d{1,3})\s*%/i);
+      if (m) {
+        const val = Number(m[1]);
+        if (val >= 0 && val <= 100) return val;
+      }
+    }
+
+    // 2. Check #sq / HUD / equipment / durability elements
+    const hudDurEls = [...document.querySelectorAll('#sq [data-f*="dur"], #sq [data-a*="repair"], [data-dur], [class*="durability"]')].filter(isVisibleEl);
+    for (const el of hudDurEls) {
+      const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      const m = txt.match(/(\d{1,3})\s*%/);
+      if (m) {
+        const val = Number(m[1]);
+        if (val >= 0 && val <= 100) return val;
+      }
+    }
+
+    return null;
+  }
+
+  function hasVisibleRepairPrompt() {
+    const repairButtons = [...document.querySelectorAll('button, [role="button"]')].filter(el => {
+      if (!isVisibleEl(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+      const txt = (el.innerText || el.textContent || '').trim();
+      return /^(?:Repair|ซ่อม)$/i.test(txt);
     });
-    if (hitRepairButton) return true;
-    if (threshold >= 90) {
-      const durEl = visible('#sq [data-f*="dur"], #sq [data-a*="repair"], #sq [data-f="hpt"]')?.parentElement;
-      const text = durEl?.innerText || '';
-      const pctMatch = text.match(/(?:durability|ความทนทาน)[^\d]{0,12}(\d{1,3})\s*%/i);
-      if (pctMatch && Number(pctMatch[1]) < 90) return true;
+    return repairButtons.some(btn => {
+      let cur = btn.parentElement;
+      for (let i = 0; i < 4 && cur; i++, cur = cur.parentElement) {
+        const ctxText = (cur.innerText || cur.textContent || '').replace(/\s+/g, ' ').trim();
+        if (/durability|ความทนทาน|Papa Muri/i.test(ctxText)) return true;
+      }
+      return false;
+    });
+  }
+
+  function isVisibleEl(el) {
+    if (!el || !el.getClientRects().length) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== 'hidden' && style.display !== 'none';
+  }
+
+  function weaponRepairWarning() {
+    if (!autoRepairToggle.checked) return false;
+    const threshold = Number(repairThresholdSelect.value) || 20;
+    const currentDur = readWeaponDurabilityPercent();
+    if (currentDur !== null && currentDur <= threshold) {
+      return true;
+    }
+    if (hasVisibleRepairPrompt()) {
+      if (currentDur === null) return true;
+      return currentDur <= threshold;
     }
     return false;
   }
@@ -3850,7 +3901,7 @@ function mountNightCampHelper() {
         if (potions.length) throw campRoutineOn ? new CampRoutineRequested() : new RestockRequested(potions, shortage);
       }
       if (shortage) throw new PotionsEmpty(shortage);
-      const warning = autoRepairToggle.checked && weaponRepairWarning();
+      const warning = weaponRepairWarning();
       if (!warning) handledWarning = false;
       if (retryRepair || (warning && !handledWarning)) {
         handledWarning = true;
@@ -4700,7 +4751,7 @@ function mountNightCampHelper() {
       mineMapSelect, warpToggle, hopToggle, miningMaterials, recordButton, clearSpotsButton]) {
       control.disabled = busy;
     }
-    goShopButton.disabled = busy || shopTripPending;
+    goShopButton.disabled = false;
     if (busy) setMapMenu(false);
     startButton.textContent = busy ? 'หยุด' : 'เริ่ม';
     startButton.classList.toggle('running', busy);
@@ -4709,10 +4760,33 @@ function mountNightCampHelper() {
   }
 
   goShopButton.addEventListener('click', async () => {
-    if (run || scanning || recording || shopTripPending || false) return;
-    shopTripPending = true;
-    goShopButton.disabled = true;
+    if (scanning || recording) return;
+    if (activeCampTripController) {
+      activeCampTripController.abort();
+      activeCampTripController = null;
+    }
     const trip = new AbortController();
+    activeCampTripController = trip;
+    shopTripPending = true;
+    goShopButton.disabled = false;
+
+    const pauseMainBotForCampTrip = async () => {
+      if (!run) return;
+      const mode = modeSelect.value;
+      const spot = mode === 'farm' ? savedFarmSpot(mapSelect.value) : null;
+      run.abort();
+      if (runDone) {
+        try { await runDone; } catch {}
+      }
+      if (mode === 'farm') {
+        autoHandoff?.abort();
+        const handoff = new AbortController();
+        autoHandoff = handoff;
+        void keepMonsterAutoAfterStop(spot, handoff.signal)
+          .finally(() => { if (autoHandoff === handoff) autoHandoff = null; });
+      }
+    };
+
     const abortTrip = () => trip.abort();
     const waitForTrip = (read, timeout, message, interval = 100) => waitFor(trip.signal, read, timeout, message, interval);
     window.addEventListener('pagehide', abortTrip, { once: true });
@@ -4722,6 +4796,8 @@ function mountNightCampHelper() {
       say(stage);
     };
     try {
+      await pauseMainBotForCampTrip();
+      if (trip.signal.aborted) return;
       setStage('กำลังตรวจสถานะตัวละคร');
       if (returnToCamp()) {
         setStage('ตัวละครล้ม · กำลังฟื้นตัวกลับแคมป์');
@@ -4755,8 +4831,11 @@ function mountNightCampHelper() {
       }
     } finally {
       window.removeEventListener('pagehide', abortTrip);
+      if (activeCampTripController === trip) {
+        activeCampTripController = null;
+      }
       shopTripPending = false;
-      goShopButton.disabled = Boolean(run);
+      goShopButton.disabled = false;
     }
   });
 
@@ -4784,7 +4863,7 @@ function mountNightCampHelper() {
       stopHelper(userStop);
       return;
     }
-    if (!syncLicenseFromExtension(stopAutoOnLicenseLoss) && false) {
+    if (!syncLicenseFromExtension(stopAutoOnLicenseLoss)) {
       if (!licenseDialog.open) licenseOpen.click();
       return;
     }
@@ -4925,71 +5004,85 @@ function mountNightCampHelper() {
 
   function applyLicenseState(allowed, detail, stopAction, expiresAt, forcePermanent = false) {
     const snap = readExtensionLicenseSnapshot();
-    const effectiveAllowed = typeof snap?.allowed === 'boolean' ? snap.allowed : Boolean(allowed);
-    const effectiveDetail = detail || snap?.detail || '';
+    const finalAllowed = Boolean(allowed);
+    const effectiveDetail = detail || snap?.detail || 'เปิดใช้คีย์แล้ว';
     const effectiveExpires = expiresAt ?? snap?.expiresAt ?? null;
-    const preliminaryDeadline = resolveDeadlineFromInput(effectiveDetail, effectiveExpires);
+    const deadline = resolveDeadlineFromInput(effectiveDetail, effectiveExpires);
+    const parsed = parseLicenseDetails(effectiveDetail, deadline);
+    const isPermanent = finalAllowed && Boolean(
+      forcePermanent || snap?.isPermanent || parsed.isPermanent
+    );
 
     lastLicenseDetail = effectiveDetail;
-    const parsed = parseLicenseDetails(effectiveDetail, preliminaryDeadline);
-    activePermanent = Boolean(forcePermanent || snap?.isPermanent || parsed.isPermanent);
-    activeDeadline = activePermanent ? null : preliminaryDeadline;
+    activePermanent = isPermanent;
+    activeDeadline = isPermanent ? null : deadline;
 
-    // Grace guard: if the extension temporarily reports inactive right after login/reload while a deadline is still in the future
-    const hasFutureDeadline = !activePermanent && Number.isFinite(activeDeadline) && activeDeadline > Date.now();
-    const looksTransientExpired = !effectiveAllowed && (/^expired$/i.test(String(effectiveDetail || '').trim()) || !String(effectiveDetail || '').trim());
-    const finalAllowed = effectiveAllowed || (hasFutureDeadline && looksTransientExpired);
-
-    licenseControls.inert = false;
+    licenseControls.inert = !finalAllowed;
     licenseOpen.textContent = finalAllowed ? 'เปลี่ยนคีย์' : 'เปิดใช้คีย์';
 
-    if (keyTierBadge) {
-      if (finalAllowed) {
-        keyTierBadge.hidden = false;
-        keyTierBadge.textContent = activePermanent ? 'คีย์ถาวร' : (parsed.tierLabel || 'คีย์รายวัน');
-        keyTierBadge.className = 'key-tier-badge' + (activePermanent ? ' permanent' : '');
-      } else if (/หมดอายุ|expired/i.test(String(effectiveDetail || ''))) {
-        keyTierBadge.hidden = false;
-        keyTierBadge.textContent = 'คีย์หมดอายุ';
-        keyTierBadge.className = 'key-tier-badge expired';
-      } else {
-        keyTierBadge.hidden = true;
-      }
-    }
-
-    if (finalAllowed) {
-      const displayText = buildLicenseDisplayText();
-      licenseInfo.textContent = displayText;
-      licenseInfo.title = [keyTierBadge?.textContent, displayText.replace(/^🕒\s*/, '')].filter(Boolean).join(' · ');
-      licenseInfo.className = 'license-status ok';
-      renderLicenseTimer();
-    } else {
-      activeDeadline = null;
-      const isExpired = /หมดอายุ|expired/i.test(String(effectiveDetail || ''));
-      const missingText = isExpired ? 'คีย์หมดอายุแล้ว' : 'ยังไม่ได้ใส่ Key';
-      licenseInfo.textContent = missingText;
-      licenseInfo.title = parsed.cleanText || missingText;
-      licenseInfo.className = 'license-status ' + (isExpired ? 'expired' : 'missing');
-      if (licenseTimer) licenseTimer.hidden = true;
-    }
-
     if (!finalAllowed) {
-      autoHandoff?.abort();
-      const wasRunning = Boolean(run);
+      if (keyTierBadge) {
+        keyTierBadge.hidden = true;
+        keyTierBadge.textContent = '';
+        keyTierBadge.className = 'key-tier-badge';
+      }
+      const rawReason = String(effectiveDetail || '');
+      const reason = /expired|หมดอายุ/i.test(rawReason)
+        ? 'คีย์หมดอายุแล้ว'
+        : (/revoked|ยกเลิก/i.test(rawReason)
+          ? 'คีย์ถูกยกเลิก'
+          : (/key_required|invalid_key|key_not_activated|ยังไม่ได้เปิดใช้/i.test(rawReason)
+            ? 'ยังไม่ได้เปิดใช้คีย์'
+            : (effectiveDetail || 'ไม่สามารถยืนยันสิทธิ์ใช้งานได้')));
+      licenseInfo.textContent = reason;
+      licenseInfo.title = reason;
+      licenseInfo.className = 'license-status missing';
       if (run) stopHelper(licenseLocked);
-      if (scanning) catalogScan?.abort();
-      if (recording) recording.abort();
-      if (stopAction) void stopAction(wasRunning);
+      if (typeof stopAction === 'function') {
+        void Promise.resolve(stopAction(Boolean(run))).catch(() => {});
+      }
+      return;
     }
+
+    if (keyTierBadge) {
+      keyTierBadge.hidden = false;
+      keyTierBadge.textContent = isPermanent
+        ? 'คีย์ถาวร'
+        : (parsed.tierLabel || 'คีย์มีวันหมดอายุ');
+      keyTierBadge.className = isPermanent
+        ? 'key-tier-badge permanent'
+        : 'key-tier-badge';
+    }
+
+    const displayText = buildLicenseDisplayText();
+    licenseInfo.textContent = displayText;
+    licenseInfo.title = [keyTierBadge?.textContent, displayText.replace(/^🕒\s*/, '')]
+      .filter(Boolean).join(' · ');
+    licenseInfo.className = 'license-status ok';
+    renderLicenseTimer();
   }
 
   nightCampLicense.watch((allowed, detail, stopAction, expiresAt) => {
     const snap = readExtensionLicenseSnapshot();
-    const realAllowed = typeof snap?.allowed === 'boolean' ? snap.allowed : Boolean(allowed);
-    const realDetail = detail || snap?.detail || '';
-    const realExpires = expiresAt ?? snap?.expiresAt ?? null;
-    applyLicenseState(realAllowed, realDetail, stopAction, realExpires, snap?.isPermanent);
+    applyLicenseState(
+      Boolean(allowed),
+      detail || snap?.detail || 'เปิดใช้คีย์แล้ว',
+      stopAction,
+      expiresAt ?? snap?.expiresAt ?? null,
+      Boolean(snap?.isPermanent)
+    );
   });
 
-  syncLicenseFromExtension(stopAutoOnLicenseLoss);
+  const initialLicense = readExtensionLicenseSnapshot();
+  if (initialLicense) {
+    applyLicenseState(
+      initialLicense.allowed,
+      initialLicense.detail,
+      stopAutoOnLicenseLoss,
+      initialLicense.expiresAt,
+      initialLicense.isPermanent
+    );
+  } else {
+    applyLicenseState(false, 'ยังไม่ได้เปิดใช้คีย์', stopAutoOnLicenseLoss, null, false);
+  }
 }
