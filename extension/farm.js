@@ -216,7 +216,9 @@ function mountNightCampHelper() {
   }
   farmLoot = [];
   let restockEnabled = preferences.restockEnabled === true;
-  let restockMethod = preferences.restockMethod === 'buy' ? 'buy' : 'brew';
+  let brewBeforeBuy = typeof preferences.brewBeforeBuy === 'boolean'
+    ? preferences.brewBeforeBuy
+    : preferences.restockMethod === 'brew';
   const savedMinimumPotionsBeforeSale = preferences.minimumPotionsBeforeSale;
   let minimumPotionsBeforeSale = Number.isSafeInteger(savedMinimumPotionsBeforeSale) &&
     savedMinimumPotionsBeforeSale >= 0 ? savedMinimumPotionsBeforeSale : 300;
@@ -241,7 +243,7 @@ function mountNightCampHelper() {
 
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = '1.0.20';
+  const version = '1.0.21';
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -395,6 +397,11 @@ function mountNightCampHelper() {
         border: 1px solid #61749a; border-radius: 5px; margin: 0 0 10px; padding: 5px 10px }
       dialog legend { color: #ffda82; padding: 0 5px }
       dialog input[type="number"] { border: 1px solid #8799b3; background: #f4f6fc; color: #14233a }
+      .restock-exchange-box { margin: 0 0 10px; padding: 8px 10px; border: 1px solid #355078;
+        border-radius: 7px; background: #0f1d33 }
+      .restock-exchange-toggle { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 700; color: #ffda82; cursor: pointer }
+      .restock-exchange-toggle input[type="checkbox"] { margin: 0; flex: none }
+      .restock-exchange-help { display: block; margin-top: 3px; color: #bed0e8; font-size: 11px; line-height: 1.35 }
       .restock-actions { display: flex; gap: 8px }
       [data-license-info] { display: block; margin-top: 2px; color: #9fd3ff }
       [data-license-dialog] iframe { display: block; border: 0; width: 100%; height: 270px }
@@ -622,24 +629,15 @@ function mountNightCampHelper() {
     </dialog>
     <dialog aria-labelledby="restock-title" data-restock-dialog>
       <form data-restock-form>
-        <h2 id="restock-title">ตั้งค่าเติมยาอัตโนมัติ</h2>
-        <label>วิธีเติมยา <select data-restock-method><option value="brew">แลกยา</option><option value="buy">ซื้อยาจาก Uncle Coco</option></select></label>
-        <section data-brew-settings>
-        <label>เติมก่อนขายเมื่อเหลือต่ำกว่า (ขวด)
-          <input data-minimum-potions-before-sale type="number" min="0" step="1" required
-            aria-describedby="restock-before-sale-help">
-        </label>
-        <small id="restock-before-sale-help">ใช้กับขนาดยาแดงและยาฟ้าที่เลือก ตั้ง 0 เพื่อข้ามการเติมก่อนขาย</small>
-        ${potionSettingsOrder.map(index => `
-          <fieldset data-restock-potion="${index}">
-            <legend>${farmPotions[index]}</legend>
-            <label>ขนาดยา <select name="size">${potionSizeOptions}</select></label>
-            <label>กลับเมื่อเหลือไม่เกิน <input name="threshold" type="number" min="0" step="1" required></label>
-            <label>ขวดต่อครั้ง <select name="quantity">${brewAmounts.map(amount => `<option>${amount}</option>`).join('')}</select></label>
-            <label>จำนวนครั้งที่แลก <input name="times" type="number" min="1" step="1" required></label>
-          </fieldset>`).join('')}
-        </section>
-        <section data-purchase-settings hidden>
+        <h2 id="restock-title">ตั้งค่าเติมยาอัตโนมัติ (ซื้อจาก Uncle Coco)</h2>
+        <div class="restock-exchange-box">
+          <label class="restock-exchange-toggle">
+            <input type="checkbox" data-brew-before-buy>
+            <span>แลกยาก่อนซื้อ (ถ้ามีวัตถุดิบพอ)</span>
+          </label>
+          <small class="restock-exchange-help">ไม่ติ๊ก = ซื้อยาจาก Uncle Coco ตามปกติ · ติ๊ก = แลกยาให้ครบตามจำนวนก่อน ถ้าวัตถุดิบไม่พอจะซื้อเพิ่มให้ครบ</small>
+        </div>
+        <section data-purchase-settings>
           <small>ถ้าเปิดขายอัตโนมัติ จะขายวัสดุก่อนซื้อทุกครั้งที่กลับมาเติมยา</small>
           ${potionSettingsOrder.map(index => `
             <fieldset data-purchase-potion="${index}">
@@ -771,14 +769,9 @@ function mountNightCampHelper() {
   const restockEdit = root.querySelector('[data-restock-edit]');
   const restockDialog = root.querySelector('[data-restock-dialog]');
   const restockForm = root.querySelector('[data-restock-form]');
-  const restockMethodSelect = root.querySelector('[data-restock-method]');
-  const brewSettingsSection = root.querySelector('[data-brew-settings]');
+  const brewBeforeBuyToggle = root.querySelector('[data-brew-before-buy]');
   const purchaseSettingsSection = root.querySelector('[data-purchase-settings]');
   const restockError = root.querySelector('[data-restock-error]');
-  const minimumPotionsBeforeSaleInput = root.querySelector('[data-minimum-potions-before-sale]');
-  const restockFields = potionColors.map((_, index) => Object.fromEntries(
-    ['size', 'threshold', 'quantity', 'times'].map(name => [name,
-      root.querySelector(`[data-restock-potion="${index}"] [name="${name}"]`)])));
   const purchaseFields = potionColors.map((_, index) => Object.fromEntries(
     ['size', 'threshold', 'quantity'].map(name => [name,
       root.querySelector(`[data-purchase-potion="${index}"] [name="${name}"]`)])));
@@ -853,7 +846,8 @@ function mountNightCampHelper() {
         autoRepair: autoRepairToggle.checked,
         repairThreshold: Number(repairThresholdSelect.value), campRoutine: campRoutineToggle.checked,
         travelHeal: travelHealToggle.checked, autoRestart: autoRestartToggle.checked,
-        restockEnabled, restockMethod, restockSettings, purchaseSettings, minimumPotionsBeforeSale,
+        restockEnabled, brewBeforeBuy, restockMethod: brewBeforeBuy ? 'brew' : 'buy',
+        restockSettings, purchaseSettings, minimumPotionsBeforeSale,
         mode: modeSelect.value, miningMaterials: miningMaterials.value, ore: oreSelect.value,
         mineMap: mineMapSelect.value, warp: warpToggle.checked, miningHop: hopToggle.checked, oreSamples,
         panelLeft: Number.parseFloat(panel.style.left), panelTop: Number.parseFloat(panel.style.top),
@@ -979,28 +973,14 @@ function mountNightCampHelper() {
   campRoutineToggle.addEventListener('change', saveSettings);
   travelHealToggle.addEventListener('change', saveSettings);
   autoRestartToggle.addEventListener('change', saveSettings);
-  function showRestockMethod() {
-    const buying = restockMethodSelect.value === 'buy';
-    brewSettingsSection.hidden = buying;
-    purchaseSettingsSection.hidden = !buying;
-    minimumPotionsBeforeSaleInput.disabled = buying;
-    for (const fields of restockFields) for (const field of Object.values(fields)) field.disabled = buying;
-    for (const fields of purchaseFields) for (const field of Object.values(fields)) field.disabled = !buying;
-    restockError.hidden = true;
-  }
   function showRestockSettings() {
-    restockMethodSelect.value = restockMethod;
-    minimumPotionsBeforeSaleInput.value = String(minimumPotionsBeforeSale);
-    for (const [index, fields] of restockFields.entries()) {
-      for (const [name, field] of Object.entries(fields)) field.value = String(restockSettings[index][name]);
-    }
+    brewBeforeBuyToggle.checked = brewBeforeBuy;
     for (const [index, fields] of purchaseFields.entries()) {
       for (const [name, field] of Object.entries(fields)) field.value = String(purchaseSettings[index][name]);
     }
-    showRestockMethod();
+    restockError.hidden = true;
     restockDialog.showModal();
   }
-  restockMethodSelect.addEventListener('change', showRestockMethod);
   restockToggle.addEventListener('change', () => {
     if (restockToggle.checked) showRestockSettings();
     else {
@@ -1020,30 +1000,22 @@ function mountNightCampHelper() {
   root.querySelector('[data-restock-cancel]').addEventListener('click', () => restockDialog.close());
   restockForm.addEventListener('submit', event => {
     event.preventDefault();
-    const buying = restockMethodSelect.value === 'buy';
-    const minimum = buying ? minimumPotionsBeforeSale : minimumPotionsBeforeSaleInput.valueAsNumber;
-    if (!Number.isSafeInteger(minimum) || minimum < 0) {
-      restockError.textContent = 'ใส่จำนวนขวดก่อนขายเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป';
-      restockError.hidden = false;
-      return;
-    }
-    const settings = (buying ? purchaseFields : restockFields).map(fields => ({
-      size: fields.size.value, threshold: Number(fields.threshold.value), quantity: Number(fields.quantity.value),
-      ...(buying ? {} : { times: Number(fields.times.value) })
+    const settings = purchaseFields.map(fields => ({
+      size: fields.size.value,
+      threshold: Number(fields.threshold.value),
+      quantity: Number(fields.quantity.value)
     }));
-    const valid = settings.some(potion => potion.size !== 'off') && settings.every(({ size, threshold, quantity, times }) =>
-      ['off', 'S', 'M', 'L'].includes(size) && Number.isSafeInteger(threshold) && threshold >= 0 &&
-      (buying ? Number.isSafeInteger(quantity) && quantity > 0 && quantity <= shopQuantityLimit : brewAmounts.includes(quantity) &&
-        Number.isSafeInteger(quantity * times) && times > 0 && Number.isInteger(times)));
+    const valid = settings.some(potion => potion.size !== 'off') && settings.every(({ size, threshold, quantity }) =>
+      ['off', 'S', 'M', 'L'].includes(size) &&
+      Number.isSafeInteger(threshold) && threshold >= 0 &&
+      Number.isSafeInteger(quantity) && quantity > 0 && quantity <= shopQuantityLimit);
     if (!valid) {
       restockError.textContent = 'เลือกขนาดยาอย่างน้อยหนึ่งชนิดและตรวจจำนวนที่ตั้งไว้';
       restockError.hidden = false;
       return;
     }
-    minimumPotionsBeforeSale = minimum;
-    restockMethod = buying ? 'buy' : 'brew';
-    if (buying) purchaseSettings = settings;
-    else restockSettings = settings;
+    brewBeforeBuy = brewBeforeBuyToggle.checked;
+    purchaseSettings = settings;
     restockEnabled = true;
     saveSettings();
     restockDialog.close();
@@ -1306,7 +1278,7 @@ function mountNightCampHelper() {
   }
 
   const mapSelector = '#sq [data-sq="map"]';
-  const shopWindowKeys = ['shop', 'shopbag', 'store'];
+  const shopWindowKeys = ['shop', 'shopbag', 'store', 'bag', 'equip'];
   const gameWindow = key => visible(`#sq [data-sq="${key}"]`);
   const mapWindow = () => visible(mapSelector);
   const shopWindow = () => gameWindow('shop');
@@ -2804,53 +2776,63 @@ function mountNightCampHelper() {
     }
     const gearFilter = visible('[data-filt="gear"]', shopWindow());
     if (gearFilter && !gearFilter.classList.contains('on')) press(signal, gearFilter, 'กรองอุปกรณ์ไม่ได้');
-    // The sell row shows no grade bar, so read each item's grade from the bag grid.
-    const gearButton = () => document.querySelector('button[data-k^="c:"]');
-    if (!gearButton()) {
-      try {
-        await openWindow(signal, 'I', gearButton);
-      } catch {
-        say('เปิดกระเป๋าเพื่ออ่านระดับอุปกรณ์ไม่ได้ · ข้ามการขายอุปกรณ์');
-        return;
+
+    let openedBagForGrade = false;
+    try {
+      // The sell row shows no grade bar, so read each item's grade from the bag grid.
+      const gearButton = () => document.querySelector('button[data-k^="c:"]');
+      if (!gearButton()) {
+        try {
+          await openWindow(signal, 'I', gearButton);
+          openedBagForGrade = true;
+        } catch {
+          say('เปิดกระเป๋าเพื่ออ่านระดับอุปกรณ์ไม่ได้ · ข้ามการขายอุปกรณ์');
+          return;
+        }
+      }
+      const gradeFor = id => {
+        const button = document.querySelector(`button[data-k="c:${id}"]`);
+        return button ? gradeOf(button).grade : null;
+      };
+      const keepTopLuck = keepTopLuckToggle.checked;
+      let sold = 0;
+      for (let safety = 0; safety < 120 && !signal.aborted; safety++) {
+        checkAlive();
+        const current = shopWindow();
+        if (!current) break;
+        const target = [...current.querySelectorAll('button[data-sellg]')].find(button => {
+          if (button.disabled || button.getAttribute('aria-disabled') === 'true') return false;
+          const grade = gradeFor(button.getAttribute('data-sellg'));
+          if (!grade || !grades.has(grade)) return false;
+          // Keep the best rolls when asked, read from the sell row's description.
+          if (keepTopLuck && /Luck\s*(?:ท็อป|top)/i.test(button.closest('.it')?.querySelector('.w')?.textContent || '')) return false;
+          return true;
+        });
+        if (!target) break;
+        const id = target.getAttribute('data-sellg');
+        const coinsBeforeGear = shopCoins();
+        say('กำลังขายอุปกรณ์ที่เลือก · ชิ้นที่ ' + (sold + 1));
+        press(signal, target, 'ขายอุปกรณ์ไม่ได้');
+        await waitFor(signal, () => !shopWindow()?.querySelector(`button[data-sellg="${CSS.escape(id)}"]`),
+          6000, 'ยังยืนยันการขายอุปกรณ์ไม่ได้', 150);
+        const coinsAfterGear = shopCoins();
+        if (coinsBeforeGear !== null && coinsAfterGear !== null && coinsAfterGear > coinsBeforeGear) {
+          addSessionCoins(coinsAfterGear - coinsBeforeGear);
+        }
+        sold++;
+      }
+      // Restore the "All" view so the material Sell All step behaves exactly as before.
+      const allFilter = visible('[data-filt="all"]', shopWindow());
+      if (allFilter && !allFilter.classList.contains('on')) {
+        try { press(signal, allFilter, 'คืนตัวกรองร้านไม่ได้'); } catch { /* the view filter is cosmetic */ }
+      }
+      if (sold) say('ขายอุปกรณ์ที่เลือกแล้ว ' + sold + ' ชิ้น');
+    } finally {
+      if (openedBagForGrade || gameWindow('bag') || gameWindow('equip')) {
+        try { closeWindow(signal, 'bag'); } catch {}
+        try { closeWindow(signal, 'equip'); } catch {}
       }
     }
-    const gradeFor = id => {
-      const button = document.querySelector(`button[data-k="c:${id}"]`);
-      return button ? gradeOf(button).grade : null;
-    };
-    const keepTopLuck = keepTopLuckToggle.checked;
-    let sold = 0;
-    for (let safety = 0; safety < 120 && !signal.aborted; safety++) {
-      checkAlive();
-      const current = shopWindow();
-      if (!current) break;
-      const target = [...current.querySelectorAll('button[data-sellg]')].find(button => {
-        if (button.disabled || button.getAttribute('aria-disabled') === 'true') return false;
-        const grade = gradeFor(button.getAttribute('data-sellg'));
-        if (!grade || !grades.has(grade)) return false;
-        // Keep the best rolls when asked, read from the sell row's description.
-        if (keepTopLuck && /Luck\s*(?:ท็อป|top)/i.test(button.closest('.it')?.querySelector('.w')?.textContent || '')) return false;
-        return true;
-      });
-      if (!target) break;
-      const id = target.getAttribute('data-sellg');
-      const coinsBeforeGear = shopCoins();
-      say('กำลังขายอุปกรณ์ที่เลือก · ชิ้นที่ ' + (sold + 1));
-      press(signal, target, 'ขายอุปกรณ์ไม่ได้');
-      await waitFor(signal, () => !shopWindow()?.querySelector(`button[data-sellg="${CSS.escape(id)}"]`),
-        6000, 'ยังยืนยันการขายอุปกรณ์ไม่ได้', 150);
-      const coinsAfterGear = shopCoins();
-      if (coinsBeforeGear !== null && coinsAfterGear !== null && coinsAfterGear > coinsBeforeGear) {
-        addSessionCoins(coinsAfterGear - coinsBeforeGear);
-      }
-      sold++;
-    }
-    // Restore the "All" view so the material Sell All step behaves exactly as before.
-    const allFilter = visible('[data-filt="all"]', shopWindow());
-    if (allFilter && !allFilter.classList.contains('on')) {
-      try { press(signal, allFilter, 'คืนตัวกรองร้านไม่ได้'); } catch { /* the view filter is cosmetic */ }
-    }
-    if (sold) say('ขายอุปกรณ์ที่เลือกแล้ว ' + sold + ' ชิ้น');
   }
 
   // When the gear bag is nearly full, deposit unworn gear into shared storage so AUTO can keep picking up loot.
@@ -3633,7 +3615,7 @@ function mountNightCampHelper() {
       }
     }
     if (fallbackPotions.length) {
-      await buyPotionsAtCamp(signal, { potions: fallbackPotions }, getShouldSell(), runStep);
+      await buyPotionsAtCamp(signal, { potions: fallbackPotions }, sellToggle.checked, runStep);
       const stillEmpty = potionShortage();
       if (stillEmpty) return stillEmpty + 'ในช่องลัด · หยุดที่ค่าย';
       say('เติมยาแล้ว');
@@ -3852,11 +3834,10 @@ function mountNightCampHelper() {
       await respawn(signal, message, runStep, { retryClick: true });
       revivedAt = performance.now();
     };
-    const isBuyingPotions = () => restockMethod === 'buy';
+    const isBuyingPotions = () => !brewBeforeBuy;
     const counts = farmPotions.map(() => ({ badge: null, text: '' }));
     // A potion the player set to "ข้ามยาชนิดนี้" is ignored, so running out never forces a camp trip.
-    const potionSkipped = index => restockEnabled &&
-      (isBuyingPotions() ? purchaseSettings : restockSettings)[index]?.size === 'off';
+    const potionSkipped = index => restockEnabled && purchaseSettings[index]?.size === 'off';
     const potionShortage = () => {
       const empty = farmPotions.filter((_, index) => {
         if (potionSkipped(index)) return false;
@@ -3878,6 +3859,17 @@ function mountNightCampHelper() {
     let reopenAutoPanel = false;
     let initialCampRoutineDone = false;
     let nextTravelPotionAt = 0;
+    const getLowPotions = () => purchaseSettings
+      .map((potion, index) => ({
+        ...potion,
+        index,
+        times: restockSettings[index]?.times || 1
+      }))
+      .filter(potion => {
+        if (potion.size === 'off') return false;
+        const stock = potionStock(potion);
+        return stock !== null && stock <= potion.threshold;
+      });
     const checkFarmNeeds = () => {
       if (run?.signal === signal && hasCharacterSelectLobby()) throw new ReconnectRequested('หลุดไปหน้าเลือกตัวละคร');
       if (healthRatio({ hudOnly: true }) === 0) throw new CharacterDown('ตัวละครล้ม');
@@ -3886,18 +3878,7 @@ function mountNightCampHelper() {
       const campRoutineOn = campRoutineToggle.checked;
       const shortage = potionShortage();
       if (restockEnabled) {
-        const checkBeforeSale = !isBuyingPotions() && salePending && !restockedForSale;
-        const settings = isBuyingPotions() ? purchaseSettings : restockSettings;
-        const potions = settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
-          if (potion.size === 'off') return false;
-          const stock = potionStock(potion);
-          const buyThreshold = purchaseSettings[potion.index]?.threshold;
-          const effectiveThreshold = !isBuyingPotions() && Number.isSafeInteger(buyThreshold)
-            ? Math.max(potion.threshold, buyThreshold)
-            : potion.threshold;
-          return stock !== null && (stock <= effectiveThreshold ||
-            (checkBeforeSale && stock < minimumPotionsBeforeSale));
-        });
+        const potions = getLowPotions();
         if (potions.length) throw campRoutineOn ? new CampRoutineRequested() : new RestockRequested(potions, shortage);
       }
       if (shortage) throw new PotionsEmpty(shortage);
@@ -3932,18 +3913,7 @@ function mountNightCampHelper() {
         await repairAtCamp(signal, runStep, healBeforeAuto);
       }
       if (restockEnabled) {
-        const checkBeforeSale = !isBuyingPotions() && salePending && !restockedForSale;
-        const settings = isBuyingPotions() ? purchaseSettings : restockSettings;
-        const potions = settings.map((potion, index) => ({ ...potion, index })).filter(potion => {
-          if (potion.size === 'off') return false;
-          const stock = potionStock(potion);
-          const buyThreshold = purchaseSettings[potion.index]?.threshold;
-          const effectiveThreshold = !isBuyingPotions() && Number.isSafeInteger(buyThreshold)
-            ? Math.max(potion.threshold, buyThreshold)
-            : potion.threshold;
-          return stock !== null && (stock <= effectiveThreshold ||
-            (checkBeforeSale && stock < minimumPotionsBeforeSale));
-        });
+        const potions = getLowPotions();
         if (potions.length) {
           const result = isBuyingPotions()
             ? await buyPotionsAtCamp(signal, { potions }, getShouldSell(), runStep)
