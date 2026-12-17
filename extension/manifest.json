@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Night Camp Helper (Personal)",
-  "version": "1.0.21",
+  "version": "1.0.22",
   "description": "ส่วนขยายช่วยฟาร์ม ขุดแร่ เควสเนื้อเรื่อง และระบบ License Key ล็อก 1 เครื่องต่อ 1 คีย์",
   "permissions": [
     "storage"
@@ -45,7 +45,8 @@
       "resources": [
         "nightcamp-logo.png",
         "farm-stopped-th.wav",
-        "license.html"
+        "license.html",
+        "nightcamp-hero.png"
       ],
       "matches": [
         "https://play.nightcamp.app/*"

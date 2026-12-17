@@ -1,6 +1,6 @@
 {
-  "version": "1.0.21",
-  "title": "อัปเดต Night Camp Helper v1.0.21",
-  "notes": "- แก้ไขใช้งานไม่ได้ในแพทใหม่\n- ปรับหน้าซื้อยาใหม่ ไม่ติ๊กช่อง = ซื้อยาจาก Uncle Coco ตามปกติ · ติ๊กช่อง = แลกยาให้ครบตามจำนวนก่อน ถ้าวัตถุดิบไม่พอจะซื้อเพิ่มให้ครบ",
-  "download_url": "https://github.com/nightcamp-ext/nightcamp-helper/releases/download/v1.0.21/NightCampExt-Standalone-v1.0.21.zip"
+  "version": "1.0.22",
+  "title": "อัปเดต Night Camp Helper v1.0.22",
+  "notes": "- Update interface ใหม่ \n- ย้ายปุ่ม วาร์ปกลับแคมป์ ให้มาอยู่หน้าเมนู แผนที่&ยา \n- ปรับบอทให้ Smooth กว่าเดิม\n- ** หมายเหตุ ตอนนี้บอท Support หน้าจอ UI โหมดคอมพิวเตอร์เท่านั้น ยังไม่รองรับ UI โหมดมือถือ**",
+  "download_url": "https://github.com/nightcamp-ext/nightcamp-helper/releases/download/v1.0.22/NightCampExt-Standalone-v1.0.22.zip"
 }
